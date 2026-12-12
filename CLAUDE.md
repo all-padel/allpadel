@@ -14,7 +14,7 @@ Toujours passer par Nx (`npx nx …` ou les scripts npm), jamais par l'outil sou
 
 ```bash
 npm ci                         # installer
-docker compose up              # tout dans Docker : backend (:3000), front (:4200), PostgreSQL (:5432)
+docker compose up              # tout dans Docker : backend (:3000), front (:5173), PostgreSQL (:5432)
 docker compose up -d db        # seulement PostgreSQL, pour lancer le reste hors Docker :
 npm run dev                    # backend + front (DATABASE_URL obligatoire, voir .env.example)
 npm test                       # tests unitaires (Vitest) de tous les projets
@@ -177,13 +177,13 @@ Règles :
 
 ## Healthcheck
 
-- `GET /api/health/live` vérifie seulement que le processus répond (200).
-- `GET /api/health` suit le format de `@nestjs/terminus`. `details.database` donne l'état de PostgreSQL (ping, 2 s max), et `details.app` la version et l'uptime. Il répond 503 si une dépendance est indisponible. Le `HEALTHCHECK` de l'image de prod, celui de `docker compose` et la vérification après déploiement en CI (`PRODUCTION_URL`) l'utilisent.
+- `GET /allpadel-api/health/live` vérifie seulement que le processus répond (200).
+- `GET /allpadel-api/health` suit le format de `@nestjs/terminus`. `details.database` donne l'état de PostgreSQL (ping, 2 s max), et `details.app` la version et l'uptime. Il répond 503 si une dépendance est indisponible. Le `HEALTHCHECK` de l'image de prod, celui de `docker compose` et la vérification après déploiement en CI (`PRODUCTION_URL`) l'utilisent.
 - Pour surveiller une nouvelle dépendance (e-mail, API padel…), ajouter un indicateur dans `modules/health/presentation/http/health.controller.ts`. On peut utiliser un indicateur fourni par Terminus (`HttpHealthIndicator`…) ou `HealthIndicatorService.check('<nom>')`.
 
 ## Conventions REST
 
-- Toutes les routes sont sous `/api`. Ressources au pluriel en `kebab-case` : `/api/courts`, `/api/tournaments/:tournamentId/registrations`.
+- Toutes les routes sont sous `/allpadel-api`. Ressources au pluriel en `kebab-case` : `/allpadel-api/courts`, `/allpadel-api/tournaments/:tournamentId/registrations`.
 - Méthodes : `GET` lecture, `POST` création (201 + ressource), `PATCH` modification partielle, `PUT` remplacement, `DELETE` suppression (204).
 - Codes : 400 entrée invalide, 401 non authentifié, 403 interdit, 404 introuvable, 409 conflit (créneau déjà pris), 422 règle métier violée, 500 erreur interne.
 - Les erreurs ont toujours la forme `ApiErrorResponse` : `{ "error": { "code": "...", "message": "...", "details"?: [...] } }`. `details` liste les champs refusés pour `VALIDATION_ERROR`.
@@ -194,7 +194,7 @@ Règles :
 ## Front (apps/frontend)
 
 - Le code est rangé par fonctionnalité : `src/features/<contexte>/` (composants, vues, appels API). Le code transverse va dans `src/shared/`.
-- Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
+- Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/allpadel-api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
 - Les écrans suivent les maquettes Figma. La bibliothèque de composants prévue est PrimeVue, d'après la planche de correspondance. Elle n'est pas encore installée.
 
 ## Tests
@@ -242,7 +242,7 @@ Règles :
 
 - `docker compose up` : cible `app-dev` (Nx serve du backend et du front, avec hot reload grâce au volume monté) et PostgreSQL 17.
 - Node 26 partout (`.nvmrc`, `engines`), images `node:26-alpine3.23`.
-- `docker build --target app-prod .` : image de production qui contient le backend compilé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- `docker build --target app-prod .` : image de production qui contient le backend compilé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/allpadel-api/health`.
 - **L'image de prod doit rester la plus légère possible** : Alpine 3.23 nu + le seul binaire Node (ni npm ni yarn), les dépendances de production du backend élaguées (sourcemaps, typages, docs, CLI Sentry) et le code compilé. Ne rien y ajouter qui ne sert pas à l'exécution. Une nouvelle dépendance lourde du backend se justifie.
 - Build rapide : les manifestes (`package.json`, `package-lock.json`) sont copiés avant le code, donc l'installation des dépendances reste en cache tant qu'ils ne changent pas. En CI, le cache de build Docker est stocké dans le cache GitHub Actions (`type=gha`).
 - Variables : voir `.env.example`. `.env` n'est jamais commité. Sentry est désactivé tant que `SENTRY_DSN` / `VITE_SENTRY_DSN` sont vides.

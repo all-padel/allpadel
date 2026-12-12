@@ -13,7 +13,7 @@ async function bootstrap(): Promise<void> {
   const port = config.get('port', { infer: true });
 
   await app.listen(port, host);
-  Logger.log(`[ ready ] http://${host}:${port}/api`, 'Bootstrap');
+  Logger.log(`[ ready ] http://${host}:${port}/allpadel-api`, 'Bootstrap');
 
   // Signal attendu par `nx serve` pour savoir que le serveur est prêt
   if (process.env.NX_READY_SIGNAL_SOCKET) {

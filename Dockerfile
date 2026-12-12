@@ -31,7 +31,7 @@ RUN --mount=type=cache,target=/root/.npm \
 FROM deps AS app-dev
 ENV NODE_ENV=development HOST=0.0.0.0
 COPY . .
-EXPOSE 3000 4200
+EXPOSE 3000 5173
 CMD ["npx", "nx", "run-many", "-t", "serve", "-p", "backend", "frontend", "--outputStyle=stream"]
 
 # ---------- Build du backend (tsc) et du front (Vite)
@@ -74,5 +74,5 @@ COPY --from=build --chown=node:node /app/apps/frontend/dist ./web
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-  CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/allpadel-api/health || exit 1
 CMD ["node", "main.js"]

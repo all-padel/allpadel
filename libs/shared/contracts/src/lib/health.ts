@@ -7,7 +7,7 @@ export interface HealthIndicatorDetail {
 }
 
 /**
- * Réponse de GET /api/health (format @nestjs/terminus) : 200 si tout est `up`, 503 sinon.
+ * Réponse de GET /allpadel-api/health (format @nestjs/terminus) : 200 si tout est `up`, 503 sinon.
  * `details.app` contient `version` et `uptimeSeconds`, `details.database` l'état de PostgreSQL.
  */
 export interface HealthResponse {
@@ -17,7 +17,7 @@ export interface HealthResponse {
   details: Record<string, HealthIndicatorDetail>;
 }
 
-/** Réponse de GET /api/health/live : le processus répond, sans vérifier les dépendances. */
+/** Réponse de GET /allpadel-api/health/live : le processus répond, sans vérifier les dépendances. */
 export interface LivenessResponse {
   status: 'ok';
 }

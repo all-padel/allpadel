@@ -5,13 +5,16 @@ const json = (status: number, body: unknown) =>
   vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
 
 describe('apiGet', () => {
-  it('préfixe /api et renvoie le JSON', async () => {
+  it('préfixe /allpadel-api et renvoie le JSON', async () => {
     const fetchFn = json(200, { status: 'ok', version: '1.0.0' });
     await expect(apiGet('/health', fetchFn)).resolves.toEqual({
       status: 'ok',
       version: '1.0.0',
     });
-    expect(fetchFn).toHaveBeenCalledWith('/api/health', expect.anything());
+    expect(fetchFn).toHaveBeenCalledWith(
+      '/allpadel-api/health',
+      expect.anything(),
+    );
   });
 
   it('lève une ApiError avec le code renvoyé par l’API', async () => {
