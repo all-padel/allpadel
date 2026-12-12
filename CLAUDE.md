@@ -195,7 +195,26 @@ Règles :
 
 - Le code est rangé par fonctionnalité : `src/features/<contexte>/` (composants, vues, appels API). Le code transverse va dans `src/shared/`.
 - Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/allpadel-api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
+- Les couleurs du site sont des variables CSS déclarées dans `src/shared/styles/theme.css` (voir ci-dessous).
 - Les écrans suivent les maquettes Figma. La bibliothèque de composants prévue est PrimeVue, d'après la planche de correspondance. Elle n'est pas encore installée.
+
+### Thème et couleurs
+
+- `src/shared/styles/theme.css` déclare toutes les couleurs du site comme variables CSS sur `:root`. Elles reprennent les variables du Figma. Les noms sont en anglais, avec le nom Figma en commentaire (`--color-gold` ↔ `or`).
+- Le thème est importé **une seule fois**, en tête de `src/styles.css` (`@import './shared/styles/theme.css';`), lui-même importé par `main.ts`. Les variables sont donc disponibles partout, sans import dans les composants.
+- **Aucune couleur en dur** (`#b79456`, `rgb(...)`) dans les composants : on utilise toujours une variable.
+
+```vue
+<style scoped>
+.button {
+  background-color: var(--color-gold);
+  color: var(--color-white);
+  border: 1px solid var(--color-border);
+}
+</style>
+```
+
+- Pour une nouvelle couleur : l'ajouter d'abord dans le Figma, puis dans `theme.css` avec le même principe de nommage.
 
 ## Tests
 

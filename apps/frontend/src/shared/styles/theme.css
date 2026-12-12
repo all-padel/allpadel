@@ -1,0 +1,24 @@
+/*
+ * Thème All Padel : couleurs issues des variables du Figma « All Padel – Maquettes ».
+ * Ne jamais écrire une couleur en dur dans un composant : utiliser ces variables.
+ * Le nom Figma de chaque couleur est indiqué en commentaire.
+ */
+:root {
+  /* Couleurs de base */
+  --color-black: #0a0a0b; /* noir */
+  --color-white: #ffffff; /* blanc */
+  --color-gold: #b79456; /* or */
+  --color-gold-light: #c9a66b; /* or-clair */
+  --color-beige: #f4efe3; /* beige */
+  --color-gray: #6b6559; /* gris */
+  --color-gray-light: #8e8575; /* gris-clair */
+
+  /* Lignes et bordures */
+  --color-border: #ddd3bc; /* ligne */
+  --color-border-dark: #2a2723; /* noir-ligne */
+
+  /* Fonds de l'application */
+  --color-app-background: #fbfaf8; /* app-fond */
+  --color-app-inset: #f2f0ec; /* app-creux */
+  --color-app-bar: #e3dfd7; /* app-barre */
+}

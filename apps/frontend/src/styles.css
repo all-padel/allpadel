@@ -1,3 +1,5 @@
+@import './shared/styles/theme.css';
+
 html {
   -webkit-text-size-adjust: 100%;
   font-family:
@@ -20,6 +22,8 @@ html {
   scroll-behavior: smooth;
 }
 body {
+  background-color: var(--color-app-background);
+  color: var(--color-black);
   font-family: inherit;
   line-height: inherit;
   margin: 0;
