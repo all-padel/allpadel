@@ -32,7 +32,7 @@ Avant de dire qu'une tâche est terminée : `npm run lint`, `npm test` et `npx n
 
 ```
 apps/
-  backend/             API REST NestJS 12 (TypeScript, build webpack + tsc)
+  backend/             API REST NestJS 12 (TypeScript, compilé avec tsc)
   frontend/            Front Vue 3 + Vite + Vue Router
 libs/
   shared/contracts/    Types des requêtes/réponses REST partagés entre backend et frontend
@@ -150,7 +150,7 @@ npx nx run backend:migration-show                             # état des migrat
 npx nx run backend:migration-check                            # échoue si un schéma n'a pas sa migration
 ```
 
-Après avoir généré une migration : relire le SQL, puis **l'ajouter à `migrations/index.ts`**. Le backend est bundlé par webpack en un seul fichier, donc il n'y a pas de chargement par glob. Le test `migrations/index.spec.ts` échoue si une migration n'est pas listée. Ces commandes lisent `DATABASE_URL` : en local, avec `docker compose`, utiliser `postgres://allpadel:allpadel@localhost:5432/allpadel`.
+Après avoir généré une migration : relire le SQL, puis **l'ajouter à `migrations/index.ts`**. La liste est explicite plutôt que chargée par glob, pour que le même code fonctionne avec les sources `.ts` (CLI, tests) et le build `.js`. Le test `migrations/index.spec.ts` échoue si une migration n'est pas listée. Ces commandes lisent `DATABASE_URL` : en local, avec `docker compose`, utiliser `postgres://allpadel:allpadel@localhost:5432/allpadel`.
 
 Au démarrage, le backend applique les migrations en attente si `RUN_MIGRATIONS=true` (valeur par défaut en production et dans `docker compose`). `DATABASE_URL` est obligatoire, sauf pour les tests unitaires.
 
@@ -235,7 +235,10 @@ Les variables CI/CD à définir sont listées en tête de `.gitlab-ci.yml`.
 ## Docker et environnement
 
 - `docker compose up` : cible `app-dev` (Nx serve du backend et du front, avec hot reload grâce au volume monté) et PostgreSQL 17.
-- `docker build --target app-prod .` : image de production qui contient le backend bundlé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- Node 26 partout (`.nvmrc`, `engines`), images `node:26-alpine3.23`.
+- `docker build --target app-prod .` : image de production qui contient le backend compilé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- **L'image de prod doit rester la plus légère possible** : Alpine 3.23 nu + le seul binaire Node (ni npm ni yarn), les dépendances de production du backend élaguées (sourcemaps, typages, docs, CLI Sentry) et le code compilé. Ne rien y ajouter qui ne sert pas à l'exécution. Une nouvelle dépendance lourde du backend se justifie.
+- Build rapide : les manifestes (`package.json`, `package-lock.json`) sont copiés avant le code, donc l'installation des dépendances reste en cache tant qu'ils ne changent pas. En CI, le cache de build est stocké dans le registre (`$IMAGE:buildcache`).
 - Variables : voir `.env.example`. `.env` n'est jamais commité. Sentry est désactivé tant que `SENTRY_DSN` / `VITE_SENTRY_DSN` sont vides.
 
 ## À décider

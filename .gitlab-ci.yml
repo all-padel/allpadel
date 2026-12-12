@@ -36,7 +36,7 @@ include:
   - template: Jobs/Secret-Detection.gitlab-ci.yml
 
 variables:
-  NODE_IMAGE: node:24
+  NODE_IMAGE: node:26-alpine3.23
   NX_NO_CLOUD: 'true'
   NX_DAEMON: 'false'
   IMAGE: $CI_REGISTRY_IMAGE/app
@@ -49,6 +49,8 @@ variables:
     paths: [.npm/]
     policy: pull
   before_script:
+    # git sert à commitlint, semantic-release et nx affected (absent de l'image Alpine)
+    - apk add --no-cache git
     - npm ci --cache .npm --prefer-offline --no-audit --no-fund
 
 .on_release_branches:
@@ -194,7 +196,13 @@ docker-build-check:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
-    - docker build --target app-prod -t allpadel:check .
+    # Réutilise le cache de build publié dans le registre par docker-publish
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker buildx create --use --driver docker-container
+    - >
+      docker buildx build --target app-prod
+      --cache-from type=registry,ref=$IMAGE:buildcache
+      -t allpadel:check .
 
 docker-publish:
   extends: .docker
@@ -208,12 +216,16 @@ docker-publish:
     - VERSION="${APP_VERSION:-$CI_COMMIT_SHORT_SHA}"
     - CHANNEL=$([ "$CI_COMMIT_BRANCH" = "main" ] && echo latest || echo develop)
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker buildx create --use --driver docker-container
+    # Cache de build dans le registre (toutes les étapes) : un build sans changement de dépendances
+    # ne réinstalle rien.
     - >
-      docker build --target app-prod
+      docker buildx build --target app-prod --push
+      --cache-from type=registry,ref=$IMAGE:buildcache
+      --cache-to type=registry,ref=$IMAGE:buildcache,mode=max
       --build-arg APP_VERSION="$VERSION"
       --build-arg VITE_SENTRY_DSN="$VITE_SENTRY_DSN"
       -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" -t "$IMAGE:$CI_COMMIT_SHORT_SHA" .
-    - docker push --all-tags "$IMAGE"
     - echo "IMAGE_TAG=$VERSION" > image.env
   artifacts:
     reports:

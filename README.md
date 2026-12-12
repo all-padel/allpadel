@@ -5,7 +5,7 @@ Projet annuel B3 : Axel Varoqueaux, Noah Jules, Fabio Soru.
 
 ## Démarrer
 
-Prérequis : Node.js 24 et Docker.
+Prérequis : Node.js 26 (voir `.nvmrc`) et Docker.
 
 ```bash
 cp .env.example .env
