@@ -38,8 +38,8 @@ export default defineConfig(() => ({
     coverage: {
       provider: 'v8' as const,
       reportsDirectory: '../../coverage/apps/frontend',
-      // lcov pour Sonar, cobertura pour l'affichage dans les merge requests GitLab
-      reporter: ['text-summary', 'lcov', 'cobertura'],
+      // lcov pour Sonar
+      reporter: ['text-summary', 'lcov'],
       include: ['src/**/*.{ts,vue}'],
       exclude: [
         'src/**/*.spec.ts',

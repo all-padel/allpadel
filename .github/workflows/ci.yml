@@ -1,0 +1,302 @@
+# Pipeline CI/CD All Padel
+#
+#   Pull request : commits, lint, tests + couverture, migrations, audit, Sonar, build Docker de contrôle
+#   develop      : idem + release candidate (vX.Y.Z-rc.N) + image Docker publiée + scan Trivy
+#   main         : idem + release (vX.Y.Z) + image publiée + scan + déploiement en production
+#
+# L'analyse de code (CodeQL) est dans codeql.yml. La détection de secrets est assurée par GitHub
+# (secret scanning et push protection, activés dans les réglages du dépôt).
+#
+# À définir dans GitHub (Settings > Secrets and variables > Actions), tout est optionnel :
+#   Secrets   SONAR_TOKEN          jeton SonarQube Cloud (l'analyse Sonar est sautée sans lui)
+#             VITE_SENTRY_DSN      DSN Sentry du front (injecté au build de l'image)
+#             DEPLOY_WEBHOOK_URL   URL qui déclenche le déploiement de l'image en production
+#             SENTRY_AUTH_TOKEN    pour déclarer les releases Sentry
+#   Variables PRODUCTION_URL       URL publique de la prod : active le déploiement (main)
+#             SENTRY_ORG, SENTRY_PROJECT   activent la déclaration des releases Sentry
+# Côté hébergeur : DATABASE_URL et SENTRY_DSN de production.
+# Le jeton GITHUB_TOKEN fourni par Actions suffit pour semantic-release et le registre ghcr.io.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Une PR mise à jour annule son pipeline précédent ; jamais sur develop/main (release en cours).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NX_NO_CLOUD: 'true'
+  NX_DAEMON: 'false'
+  HUSKY: '0'
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  # ------------------------------------------------------------ validate
+
+  commitlint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Vérifier les messages de commit (Conventional Commits)
+        run: >
+          npx commitlint --verbose
+          --from ${{ github.event.pull_request.base.sha }}
+          --to ${{ github.event.pull_request.head.sha }}
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx nx format:check --all
+      - run: npx nx run-many -t lint typecheck
+
+  # ------------------------------------------------------------ test
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx nx run-many -t test -- --coverage
+      - name: Couverture globale
+        run: node tools/coverage-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+
+  migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: allpadel
+          POSTGRES_PASSWORD: allpadel
+          POSTGRES_DB: allpadel
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U allpadel"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://allpadel:allpadel@localhost:5432/allpadel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # Les migrations doivent s'appliquer sur une base vide
+      - run: npx nx run backend:migration-run
+      # Échoue si un schéma TypeORM n'a pas sa migration
+      - run: npx nx run backend:migration-check
+      - run: npx nx run backend:migration-show
+
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Échoue sur les vulnérabilités hautes ou critiques des dépendances de production
+      - run: npm audit --omit=dev --audit-level=high
+
+  # ------------------------------------------------------------ quality
+
+  sonar:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Sonar non configuré
+        if: env.SONAR_TOKEN == ''
+        run: echo "SONAR_TOKEN absent, analyse Sonar sautée" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v7
+        if: env.SONAR_TOKEN != ''
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        if: env.SONAR_TOKEN != ''
+        with:
+          name: coverage
+          path: coverage/
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        if: env.SONAR_TOKEN != ''
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: -Dsonar.qualitygate.wait=true
+
+  # ------------------------------------------------------------ build
+
+  docker-build-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Réutilise le cache de build de develop (dépendances npm, compilation)
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: app-prod
+          push: false
+          cache-from: type=gha,scope=app-prod
+
+  # ------------------------------------------------------------ release
+
+  release:
+    if: github.event_name == 'push'
+    needs: [lint, test, migrations, npm-audit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # tags et releases GitHub
+      issues: write # commentaires « publié dans vX.Y.Z »
+      pull-requests: write
+    outputs:
+      version: ${{ steps.semantic.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # main → vX.Y.Z ; develop → vX.Y.Z-rc.N. Aucun tag si aucun commit feat/fix/perf/BREAKING CHANGE.
+      - id: semantic
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker-publish:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Version de l'image
+        run: |
+          VERSION="${{ needs.release.outputs.version }}"
+          echo "tag=${VERSION:-${GITHUB_SHA::7}}" >> "$GITHUB_OUTPUT"
+          echo "channel=$([ "$GITHUB_REF_NAME" = main ] && echo latest || echo develop)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Cache de build dans le cache GitHub Actions (toutes les étapes) : un build sans changement
+      # de dépendances ne réinstalle rien.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: app-prod
+          push: true
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.tag }}
+            VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
+            ${{ env.IMAGE }}:${{ steps.version.outputs.channel }}
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=app-prod
+          cache-to: type=gha,scope=app-prod,mode=max
+
+  # ------------------------------------------------------------ scan
+
+  container-scan:
+    needs: docker-publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Bloque sur une vulnérabilité critique corrigeable de l'image
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ needs.docker-publish.outputs.tag }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  # ------------------------------------------------------------ deploy
+
+  deploy-production:
+    if: github.ref == 'refs/heads/main' && vars.PRODUCTION_URL != ''
+    needs: [docker-publish, container-scan]
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    concurrency: production
+    env:
+      TAG: ${{ needs.docker-publish.outputs.tag }}
+    steps:
+      # L'hébergeur (Render, Coolify, Portainer…) tire l'image :latest à la réception du webhook.
+      - run: curl -fsS -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}"
+      - name: Attendre la nouvelle version sur /api/health (5 min max)
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS "${{ vars.PRODUCTION_URL }}/api/health" | grep -q "\"version\":\"$TAG\""; then
+              echo "Healthcheck OK : version $TAG en ligne"; exit 0
+            fi
+            sleep 10
+          done
+          echo "Healthcheck en échec après déploiement"; exit 1
+
+  sentry-release:
+    if: github.ref == 'refs/heads/main' && vars.SENTRY_ORG != ''
+    needs: [docker-publish, deploy-production]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3.9.2
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        with:
+          release: allpadel@${{ needs.docker-publish.outputs.tag }}
+          environment: production
+          ignore_missing: true

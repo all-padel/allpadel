@@ -1,5 +1,5 @@
 // Additionne les rapports lcov de tous les projets et affiche la couverture globale des lignes.
-// GitLab lit la ligne "Couverture globale (lignes) : xx.xx%" (voir `coverage:` dans .gitlab-ci.yml).
+// La CI (.github/workflows/ci.yml) l'ajoute au résumé du job test.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 

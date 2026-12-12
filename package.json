@@ -30,7 +30,7 @@
     "@nx/vue": "^24.1.0",
     "@nx/web": "24.1.0",
     "@semantic-release/exec": "^7.1.0",
-    "@semantic-release/gitlab": "^13.3.5",
+    "@semantic-release/github": "^12.0.11",
     "@swc-node/register": "1.11.1",
     "@swc/core": "1.15.8",
     "@swc/helpers": "0.5.18",
