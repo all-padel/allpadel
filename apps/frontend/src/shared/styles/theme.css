@@ -21,4 +21,11 @@
   --color-app-background: #fbfaf8; /* app-fond */
   --color-app-inset: #f2f0ec; /* app-creux */
   --color-app-bar: #e3dfd7; /* app-barre */
+
+  /* Typographies (Figma : Big Shoulders Display pour les titres, Instrument Sans pour le texte) */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --font-body: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+  /* Mise en page */
+  --layout-max-width: 1160px;
 }
