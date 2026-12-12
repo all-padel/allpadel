@@ -1,15 +1,16 @@
-import { DataSource } from 'typeorm';
+import { DataSource, type DataSourceOptions } from 'typeorm';
 import type { Env } from '../../../config/env.js';
 import { entitySchemas } from './entities.js';
 import { migrations } from './migrations/index.js';
 import { SnakeNamingStrategy } from './snake-naming.strategy.js';
 
-export function createDataSource(
+/** Options TypeORM communes au backend NestJS (TypeOrmModule) et au CLI de migrations. */
+export function dataSourceOptions(
   env: Pick<Env, 'databaseUrl' | 'nodeEnv'>,
-): DataSource {
+): DataSourceOptions {
   if (!env.databaseUrl)
     throw new Error('DATABASE_URL est requis pour se connecter à PostgreSQL');
-  return new DataSource({
+  return {
     type: 'postgres',
     url: env.databaseUrl,
     entities: entitySchemas,
@@ -17,11 +18,16 @@ export function createDataSource(
     namingStrategy: new SnakeNamingStrategy(),
     // Le schéma n'évolue QUE par migrations
     synchronize: false,
-    migrationsRun: false,
     migrationsTableName: 'typeorm_migrations',
     logging:
       env.nodeEnv === 'development'
         ? ['error', 'warn', 'migration']
         : ['error', 'migration'],
-  });
+  };
+}
+
+export function createDataSource(
+  env: Pick<Env, 'databaseUrl' | 'nodeEnv'>,
+): DataSource {
+  return new DataSource(dataSourceOptions(env));
 }

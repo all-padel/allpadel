@@ -8,7 +8,7 @@ export interface Env {
   /** Dossier du front compilé servi par le backend en production (absent en dev). */
   webDistDir?: string;
   sentryDsn?: string;
-  /** Chaîne de connexion PostgreSQL, ex. postgres://user:pass@host:5432/db */
+  /** Chaîne de connexion PostgreSQL, ex. postgres://user:pass@host:5432/db (obligatoire hors tests). */
   databaseUrl?: string;
   /** Applique les migrations en attente au démarrage (activé par défaut en production). */
   runMigrations: boolean;
@@ -28,7 +28,7 @@ const envSchema = Joi.object({
   SENTRY_DSN: optionalString().uri(),
   DATABASE_URL: optionalString()
     .uri({ scheme: ['postgres', 'postgresql'] })
-    .when('NODE_ENV', { is: 'production', then: Joi.required() }),
+    .when('NODE_ENV', { is: 'test', otherwise: Joi.required() }), // facultatif seulement pour les tests
   RUN_MIGRATIONS: Joi.boolean().when('NODE_ENV', {
     is: 'production',
     then: Joi.boolean().default(true),
