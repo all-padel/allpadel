@@ -9,7 +9,7 @@ Prérequis : Node.js 26 (voir `.nvmrc`) et Docker.
 
 ```bash
 cp .env.example .env
-docker compose up          # front http://localhost:4200, API http://localhost:3000/api/health
+docker compose up          # front http://localhost:5173, API http://localhost:3000/allpadel-api/health
 ```
 
 Sans Docker pour le code (PostgreSQL reste dans Docker) :

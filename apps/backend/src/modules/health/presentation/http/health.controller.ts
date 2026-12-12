@@ -18,8 +18,8 @@ import type { Response } from 'express';
 import type { Env } from '../../../../config/env.js';
 
 /**
- * GET /api/health/live : le processus répond, sans vérifier les dépendances (liveness).
- * GET /api/health      : vérifie aussi PostgreSQL ; 503 si une dépendance est indisponible.
+ * GET /allpadel-api/health/live : le processus répond, sans vérifier les dépendances (liveness).
+ * GET /allpadel-api/health      : vérifie aussi PostgreSQL ; 503 si une dépendance est indisponible.
  *                        Utilisé par le HEALTHCHECK Docker et la vérification après déploiement.
  */
 @Controller('health')

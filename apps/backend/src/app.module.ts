@@ -10,7 +10,7 @@ const webDistDir = process.env.WEB_DIST_DIR;
 
 /**
  * Module racine : configuration validée par Joi, base de données, puis un module Nest par bounded context.
- * En production, le front compilé (WEB_DIST_DIR) est servi par le backend, hors des routes /api.
+ * En production, le front compilé (WEB_DIST_DIR) est servi par le backend, hors des routes /allpadel-api.
  */
 @Module({
   imports: [
@@ -26,7 +26,7 @@ const webDistDir = process.env.WEB_DIST_DIR;
       ? [
           ServeStaticModule.forRoot({
             rootPath: webDistDir,
-            exclude: ['/api/{*path}'],
+            exclude: ['/allpadel-api/{*path}'],
           }),
         ]
       : []),

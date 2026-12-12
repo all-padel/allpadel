@@ -99,8 +99,8 @@ describe('configureApp', () => {
     players: [{ email: 'a@b.fr' }, { email: 'c@d.fr' }],
   };
 
-  it('préfixe les routes par /api et convertit le corps en instances de DTO', async () => {
-    const res = await http().post('/api/teams').send(validTeam);
+  it('préfixe les routes par /allpadel-api et convertit le corps en instances de DTO', async () => {
+    const res = await http().post('/allpadel-api/teams').send(validTeam);
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       isDto: true,
@@ -111,7 +111,7 @@ describe('configureApp', () => {
 
   it('renvoie 400 VALIDATION_ERROR avec le chemin de chaque champ, y compris imbriqué', async () => {
     const res = await http()
-      .post('/api/teams')
+      .post('/allpadel-api/teams')
       .send({ name: 42, players: [{ email: 'pas-un-email' }] });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -125,21 +125,23 @@ describe('configureApp', () => {
 
   it('refuse les champs non déclarés dans le DTO', async () => {
     const res = await http()
-      .post('/api/teams')
+      .post('/allpadel-api/teams')
       .send({ ...validTeam, isAdmin: true });
     expect(res.status).toBe(400);
     expect(res.body.error.details[0].field).toBe('isAdmin');
   });
 
   it('convertit et borne les paramètres de query', async () => {
-    expect((await http().get('/api/teams?pageSize=20')).body).toEqual({
+    expect((await http().get('/allpadel-api/teams?pageSize=20')).body).toEqual({
       pageSize: 20,
     });
-    expect((await http().get('/api/teams?pageSize=500')).status).toBe(400);
+    expect((await http().get('/allpadel-api/teams?pageSize=500')).status).toBe(
+      400,
+    );
   });
 
   it('traduit une DomainError en 422', async () => {
-    const res = await http().get('/api/teams/full');
+    const res = await http().get('/allpadel-api/teams/full');
     expect(res.status).toBe(422);
     expect(res.body).toEqual({
       error: { code: 'TEAM_FULL', message: 'L’équipe est complète' },
@@ -147,17 +149,17 @@ describe('configureApp', () => {
   });
 
   it('formate les erreurs HTTP et les routes inconnues', async () => {
-    expect((await http().get('/api/teams/missing')).body).toEqual({
+    expect((await http().get('/allpadel-api/teams/missing')).body).toEqual({
       error: { code: 'NOT_FOUND', message: 'Équipe introuvable' },
     });
-    const unknown = await http().get('/api/inconnu');
+    const unknown = await http().get('/allpadel-api/inconnu');
     expect(unknown.status).toBe(404);
     expect(unknown.body.error.code).toBe('NOT_FOUND');
   });
 
   it('renvoie 400 INVALID_JSON sur un corps mal formé', async () => {
     const res = await http()
-      .post('/api/teams')
+      .post('/allpadel-api/teams')
       .set('Content-Type', 'application/json')
       .send('{"oups"');
     expect(res.status).toBe(400);
@@ -165,7 +167,7 @@ describe('configureApp', () => {
   });
 
   it('masque le détail des erreurs inattendues', async () => {
-    const res = await http().get('/api/teams/boom');
+    const res = await http().get('/allpadel-api/teams/boom');
     expect(res.status).toBe(500);
     expect(res.body).toEqual({
       error: { code: 'INTERNAL_ERROR', message: 'Erreur interne' },

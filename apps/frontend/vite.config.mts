@@ -7,15 +7,15 @@ export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/frontend',
   server: {
-    port: 4200,
+    port: 5173,
     host: process.env.HOST ?? 'localhost',
-    // En dev, le front appelle /api/... et Vite relaie vers l'API Express.
+    // En dev, le front appelle /allpadel-api/... et Vite relaie vers le backend NestJS.
     proxy: {
-      '/api': process.env.API_URL ?? 'http://localhost:3000',
+      '/allpadel-api': process.env.API_URL ?? 'http://localhost:3000',
     },
   },
   preview: {
-    port: 4300,
+    port: 4173,
     host: 'localhost',
   },
   plugins: [vue(), nxReadySignal()],

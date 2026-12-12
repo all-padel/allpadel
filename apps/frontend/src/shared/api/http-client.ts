@@ -10,12 +10,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Client REST minimal : toutes les requêtes passent par /api (proxy Vite en dev, même origine en prod). */
+/** Client REST minimal : toutes les requêtes passent par /allpadel-api (proxy Vite en dev, même origine en prod). */
 export async function apiGet<T>(
   path: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<T> {
-  const res = await fetchFn(`/api${path}`, {
+  const res = await fetchFn(`/allpadel-api${path}`, {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) {
