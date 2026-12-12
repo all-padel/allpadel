@@ -1,0 +1,286 @@
+# Pipeline CI/CD All Padel
+#
+#   Merge request : commits, lint, tests + couverture, sécurité, Sonar, build Docker de contrôle
+#   develop       : idem + release candidate (vX.Y.Z-rc.N) + image Docker publiée
+#   main          : idem + release (vX.Y.Z) + image Docker publiée + déploiement en production
+#
+# Variables CI/CD à définir dans GitLab (Settings > CI/CD > Variables, masquées) :
+#   GITLAB_TOKEN        jeton d'accès projet (rôle Maintainer, scopes api + write_repository) pour semantic-release
+#   SONAR_TOKEN         jeton SonarQube Cloud (le job Sonar ne tourne pas sans lui)
+#   DATABASE_URL        (côté hébergeur) chaîne de connexion PostgreSQL de production
+#   SENTRY_DSN          DSN Sentry de l'API (injecté au déploiement)
+#   VITE_SENTRY_DSN     DSN Sentry du front (injecté au build de l'image)
+#   SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT   pour déclarer les releases Sentry (optionnel)
+#   DEPLOY_WEBHOOK_URL  URL qui déclenche le déploiement de l'image en production
+#   PRODUCTION_URL      URL publique de la prod (ex. https://allpadel.fr), pour vérifier le healthcheck après déploiement
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_TAG
+      when: never # les tags sont créés par semantic-release : pas de pipeline en double
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+stages:
+  - validate
+  - test
+  - quality
+  - release
+  - build
+  - scan
+  - deploy
+
+include:
+  # Analyses de sécurité gratuites de GitLab (disponibles sur l'offre Free)
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+variables:
+  NODE_IMAGE: node:24
+  NX_NO_CLOUD: 'true'
+  NX_DAEMON: 'false'
+  IMAGE: $CI_REGISTRY_IMAGE/app
+
+.node:
+  image: $NODE_IMAGE
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+    policy: pull
+  before_script:
+    - npm ci --cache .npm --prefer-offline --no-audit --no-fund
+
+.on_release_branches:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+# ---------------------------------------------------------------- validate
+
+install:
+  extends: .node
+  stage: validate
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+    policy: pull-push
+  script:
+    - echo "Cache npm prêt"
+
+commitlint:
+  extends: .node
+  stage: validate
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - npx commitlint --from "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to "$CI_COMMIT_SHA" --verbose
+
+lint:
+  extends: .node
+  stage: validate
+  needs: [install]
+  script:
+    - npx nx format:check --all
+    - npx nx run-many -t lint typecheck
+
+# ---------------------------------------------------------------- test
+
+test:
+  extends: .node
+  stage: test
+  needs: [install]
+  script:
+    - npx nx run-many -t test -- --coverage
+    - node tools/coverage-summary.mjs
+  coverage: '/Couverture globale \(lignes\) : (\d+(?:\.\d+)?)%/'
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths: [coverage/]
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/**/cobertura-coverage.xml
+
+migrations:
+  extends: .node
+  stage: test
+  needs: [install]
+  services:
+    - name: postgres:17-alpine
+      alias: db
+  variables:
+    POSTGRES_USER: allpadel
+    POSTGRES_PASSWORD: allpadel
+    POSTGRES_DB: allpadel
+    DATABASE_URL: postgres://allpadel:allpadel@db:5432/allpadel
+  script:
+    # Les migrations doivent s'appliquer sur une base vide
+    - npx nx run backend:migration-run
+    - npx nx run backend:migration-check # échoue si un schéma TypeORM n'a pas de migration
+    - npx nx run backend:migration-show
+
+npm-audit:
+  extends: .node
+  stage: test
+  needs: [install]
+  before_script: []
+  script:
+    # Échoue sur les vulnérabilités hautes ou critiques des dépendances de production
+    - npm audit --omit=dev --audit-level=high
+
+# Jobs fournis par les templates GitLab : on les rattache au stage test
+sast:
+  stage: test
+secret_detection:
+  stage: test
+
+# ---------------------------------------------------------------- quality
+
+sonar:
+  stage: quality
+  image:
+    name: sonarsource/sonar-scanner-cli:latest
+    entrypoint: ['']
+  needs:
+    - job: test
+      artifacts: true
+  variables:
+    GIT_DEPTH: 0
+    SONAR_USER_HOME: $CI_PROJECT_DIR/.sonar
+  cache:
+    key: sonar-$CI_JOB_NAME
+    paths: [.sonar/cache]
+  rules:
+    - if: $SONAR_TOKEN
+  script:
+    - sonar-scanner -Dsonar.host.url="${SONAR_HOST_URL:-https://sonarcloud.io}" -Dsonar.qualitygate.wait=true
+
+# ---------------------------------------------------------------- release
+
+release:
+  extends: .node
+  stage: release
+  needs: [lint, test, migrations, npm-audit]
+  variables:
+    GIT_DEPTH: 0
+  rules:
+    - !reference [.on_release_branches, rules]
+  script:
+    - touch release.env
+    # main → vX.Y.Z ; develop → vX.Y.Z-rc.N. Aucun tag si aucun commit feat/fix/perf/BREAKING CHANGE.
+    - npx semantic-release
+    - cat release.env
+  artifacts:
+    reports:
+      dotenv: release.env
+
+# ---------------------------------------------------------------- build
+
+.docker:
+  image: docker:28
+  services:
+    - docker:28-dind
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+
+docker-build-check:
+  extends: .docker
+  stage: build
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - docker build --target app-prod -t allpadel:check .
+
+docker-publish:
+  extends: .docker
+  stage: build
+  needs:
+    - job: release
+      artifacts: true
+  rules:
+    - !reference [.on_release_branches, rules]
+  script:
+    - VERSION="${APP_VERSION:-$CI_COMMIT_SHORT_SHA}"
+    - CHANNEL=$([ "$CI_COMMIT_BRANCH" = "main" ] && echo latest || echo develop)
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - >
+      docker build --target app-prod
+      --build-arg APP_VERSION="$VERSION"
+      --build-arg VITE_SENTRY_DSN="$VITE_SENTRY_DSN"
+      -t "$IMAGE:$VERSION" -t "$IMAGE:$CHANNEL" -t "$IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker push --all-tags "$IMAGE"
+    - echo "IMAGE_TAG=$VERSION" > image.env
+  artifacts:
+    reports:
+      dotenv: image.env
+
+# ---------------------------------------------------------------- scan
+
+container-scan:
+  stage: scan
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: ['']
+  needs:
+    - job: docker-publish
+      artifacts: true
+  rules:
+    - !reference [.on_release_branches, rules]
+  variables:
+    TRIVY_USERNAME: $CI_REGISTRY_USER
+    TRIVY_PASSWORD: $CI_REGISTRY_PASSWORD
+    TRIVY_NO_PROGRESS: 'true'
+  script:
+    - trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed "$IMAGE:$IMAGE_TAG"
+
+# ---------------------------------------------------------------- deploy
+
+deploy-production:
+  stage: deploy
+  image: curlimages/curl:latest
+  needs:
+    - job: docker-publish
+      artifacts: true
+    - job: container-scan
+  environment:
+    name: production
+  resource_group: production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $DEPLOY_WEBHOOK_URL
+  script:
+    # L'hébergeur (Render, Coolify, Portainer…) tire $IMAGE:latest à la réception du webhook.
+    - curl -fsS -X POST "$DEPLOY_WEBHOOK_URL"
+    - echo "Déploiement de $IMAGE:$IMAGE_TAG demandé"
+    # Attend que la nouvelle version réponde 200 sur /api/health (5 min max)
+    - |
+      if [ -n "$PRODUCTION_URL" ]; then
+        for i in $(seq 1 30); do
+          if curl -fsS "$PRODUCTION_URL/api/health" | grep -q "\"version\":\"$IMAGE_TAG\""; then
+            echo "Healthcheck OK : version $IMAGE_TAG en ligne"; exit 0
+          fi
+          sleep 10
+        done
+        echo "Healthcheck en échec après déploiement"; exit 1
+      fi
+
+sentry-release:
+  stage: deploy
+  image:
+    name: getsentry/sentry-cli:latest
+    entrypoint: ['']
+  needs:
+    - job: docker-publish
+      artifacts: true
+    - job: deploy-production
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $SENTRY_AUTH_TOKEN && $DEPLOY_WEBHOOK_URL
+  script:
+    - sentry-cli releases new "allpadel@$IMAGE_TAG"
+    - sentry-cli releases set-commits "allpadel@$IMAGE_TAG" --auto --ignore-missing
+    - sentry-cli releases finalize "allpadel@$IMAGE_TAG"
+    - sentry-cli releases deploys "allpadel@$IMAGE_TAG" new -e production

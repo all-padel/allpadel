@@ -1,0 +1,212 @@
+# All Padel
+
+Projet annuel B3 (Axel Varoqueaux, Noah Jules, Fabio Soru) : une plateforme de padel qui regroupe la réservation de terrains, les tournois (poules, élimination directe, américano, mexicano, mode juge-arbitre), les scores et classements, la communauté et l'actualité.
+
+- Backlog : Jira, projet `KAN` (https://allpadel.atlassian.net). Une partie = une epic (KAN-4 à KAN-12, KAN-56, KAN-64, KAN-76).
+- Maquettes : Figma « All Padel – Maquettes ». La planche « Correspondance PrimeVue » associe les composants des maquettes à PrimeVue.
+- Spécifications : livrable 1 (PDF hors dépôt).
+
+Langue : l'interface, la documentation, les messages de commit et les commentaires sont en **français**. Les identifiants de code (classes, fonctions, variables, routes, champs JSON) sont en **anglais**.
+
+## Commandes
+
+Toujours passer par Nx (`npx nx …` ou les scripts npm), jamais par l'outil sous-jacent directement.
+
+```bash
+npm ci                         # installer
+npm run dev                    # API (http://localhost:3000) + front (http://localhost:4200)
+docker compose up              # idem dans Docker, avec PostgreSQL
+npm test                       # tests unitaires (Vitest) de tous les projets
+npm run test:coverage          # tests + couverture (coverage/<projet>/) + total
+npm run lint                   # ESLint + vérification des types
+npm run format                 # Prettier
+npm run build                  # build de production
+npx nx test backend            # un seul projet (backend, frontend, shared-contracts)
+npx nx affected -t lint test   # uniquement ce qui a changé
+```
+
+Avant de dire qu'une tâche est terminée : `npm run lint`, `npm test` et `npx nx format:check --all` doivent passer.
+
+## Structure du monorepo
+
+```
+apps/
+  backend/             API REST Node.js (Express 5, TypeScript, build esbuild)
+  frontend/            Front Vue 3 + Vite + Vue Router
+libs/
+  shared/contracts/    Types des requêtes/réponses REST partagés entre backend et frontend
+tools/                 Scripts du dépôt (ex. résumé de couverture pour la CI)
+Dockerfile             Cibles app-dev et app-prod
+docker-compose.yml     Environnement de dev (app + PostgreSQL)
+.gitlab-ci.yml         CI/CD
+```
+
+Pour créer un nouveau projet, utiliser un générateur Nx (`npx nx g @nx/js:lib libs/<domaine>/<nom> --bundler=none --unitTestRunner=vitest`) et ajouter son `package.json` aux étapes `COPY` du `Dockerfile`.
+
+`libs/shared/contracts` ne contient **que des types** : on l'importe avec `import type`. Une valeur exécutée à l'exécution (schéma de validation, constante) ne doit pas y être placée sans revoir le build de l'API.
+
+## Architecture du backend (apps/backend) : clean architecture + DDD
+
+### Bounded contexts
+
+Un dossier par contexte dans `apps/backend/src/modules/`, aligné sur les epics Jira :
+
+| Module       | Epic                        | Contenu                                                   |
+| ------------ | --------------------------- | --------------------------------------------------------- |
+| `identity`   | KAN-4 Comptes               | comptes, authentification (e-mail, Google), profil joueur |
+| `social`     | KAN-5 Réseau social         | amis, signalements, notifications                         |
+| `booking`    | KAN-6 Établissements        | établissements, terrains, créneaux, réservations          |
+| `tournament` | KAN-7, KAN-76 Tournois      | tournois, formats, inscriptions, tableaux, juge-arbitre   |
+| `ranking`    | KAN-8 Scores et classements | scores, clubs, classements                                |
+| `feed`       | KAN-56 Fil communautaire    | résultats partagés, j'aime, commentaires, matchs ouverts  |
+| `support`    | KAN-9 Support               | contact, FAQ                                              |
+| `moderation` | KAN-10 Administration       | validation des établissements, sanctions                  |
+| `messaging`  | KAN-11 Messagerie           | conversations, messages (WebSocket)                       |
+| `news`       | KAN-12 Actualités           | actualités et direct (API externes)                       |
+
+Ne créer un module que lorsqu'on attaque sa partie. Le code commun à tous les modules (kernel partagé) va dans `apps/backend/src/shared/`.
+
+### Couches d'un module
+
+```
+modules/<contexte>/
+  domain/          Entités, value objects, agrégats, événements, erreurs métier,
+                   interfaces des repositories (ports). TypeScript pur.
+  application/     Cas d'usage (un par fichier) et ports des services externes.
+                   Orchestration : charge les agrégats, appelle le domaine, persiste.
+  infrastructure/  Adapters : repositories TypeORM, e-mail, paiement, OAuth, API padel.
+    persistence/   Schémas TypeORM (*.schema.ts), mappers domaine <-> ligne, repositories.
+  presentation/
+    http/          Routeurs Express et DTO d'entrée (class-validator) : validation,
+                   appel du cas d'usage, conversion vers les types de libs/shared/contracts.
+```
+
+**Règle de dépendance** (vérifiée par ESLint dans `apps/backend/eslint.config.mjs`) :
+
+- `domain` n'importe ni les autres couches, ni Express, ni la base de données, ni Sentry.
+- `application` n'importe que `domain`, jamais `infrastructure` ni `presentation`.
+- `infrastructure` peut importer `domain` et `application`, mais pas `presentation`.
+- Le câblage se fait dans `apps/backend/src/app.ts` (racine de composition). C'est le seul endroit qui instancie les adapters et les injecte dans les cas d'usage par le constructeur. Pas de conteneur d'injection.
+
+Un module n'importe pas l'intérieur d'un autre module. S'il a besoin d'un autre contexte, il déclare un port dans sa couche `application`, implémenté en `infrastructure`.
+
+### Règles DDD
+
+- Les règles métier vivent dans le domaine, pas dans les routeurs ni dans les repositories. Exemple : pas de double réservation d'un créneau, limites de joueurs selon le format de tournoi.
+- Les invariants sont protégés par les constructeurs et les méthodes des agrégats : constructeur privé, fabrique statique `create()`, aucun setter public.
+- Les value objects sont immuables, comparés par valeur (`equals`) et valident leur entrée. Exemple : `modules/identity/domain/email.value-object.ts`.
+- Une règle violée lève une `DomainError` (code en `SCREAMING_SNAKE_CASE`). La présentation la traduit en HTTP 422.
+- Un repository par agrégat. Son interface est dans `domain`, son implémentation dans `infrastructure`.
+- La contrainte d'unicité en base reste nécessaire en complément de la règle du domaine (réservations concurrentes).
+
+### Nommage des fichiers
+
+`kebab-case` avec suffixe : `booking.entity.ts`, `time-slot.value-object.ts`, `booking.repository.ts` (interface), `typeorm-booking.repository.ts` (implémentation), `booking.schema.ts` (schéma TypeORM), `booking.mapper.ts`, `book-court.use-case.ts` (classe avec une méthode `execute`), `booking.router.ts`. Les imports relatifs se terminent par `.js`.
+
+## Base de données : PostgreSQL + TypeORM
+
+- PostgreSQL 17 (service `db` de `docker compose`). Connexion par `DATABASE_URL`.
+- TypeORM 1.x, configuré dans `apps/backend/src/shared/infrastructure/database/`. `data-source.ts` crée la connexion. `cli-data-source.ts` sert au CLI. `entities.ts` liste les schémas, et `migrations/index.ts` les migrations.
+- **Le domaine ne connaît pas TypeORM.** Pas de décorateurs `@Entity` sur les entités du domaine. La persistance est décrite par des `EntitySchema` dans `modules/<contexte>/infrastructure/persistence/<agrégat>.schema.ts`. Un mapper convertit l'agrégat du domaine en ligne et inversement. Le repository TypeORM implémente l'interface déclarée dans `domain`. ESLint interdit `typeorm` et `pg` dans `domain` et `application`.
+- Nommage en base : `snake_case` (`SnakeNamingStrategy`). Les propriétés TypeScript restent en `camelCase`. Tables au singulier (`booking`, `court`). Clés primaires `uuid`. Dates en `timestamptz`.
+- **Le schéma n'évolue que par migrations** : `synchronize` est désactivé et doit le rester. Une migration commitée n'est jamais modifiée : on en ajoute une nouvelle.
+
+```bash
+npx nx run backend:migration-generate --name=CreateBooking   # génère le SQL depuis les schémas (base à jour requise)
+npx nx run backend:migration-create --name=SeedFormats        # migration vide, SQL écrit à la main
+npx nx run backend:migration-run                              # applique les migrations en attente
+npx nx run backend:migration-revert                           # annule la dernière
+npx nx run backend:migration-show                             # état des migrations
+npx nx run backend:migration-check                            # échoue si un schéma n'a pas sa migration
+```
+
+Après avoir généré une migration : relire le SQL, puis **l'ajouter à `migrations/index.ts`**. Le backend est bundlé en un seul fichier, donc il n'y a pas de chargement par glob. Le test `migrations/index.spec.ts` échoue si une migration n'est pas listée. Ces commandes lisent `DATABASE_URL` : en local, avec `docker compose`, utiliser `postgres://allpadel:allpadel@localhost:5432/allpadel`.
+
+Au démarrage, le backend applique les migrations en attente si `RUN_MIGRATIONS=true` (valeur par défaut en production et dans `docker compose`). Sans `DATABASE_URL`, il démarre sans base en dev et refuse de démarrer en production.
+
+## Validation
+
+Deux bibliothèques, chacune avec un rôle précis :
+
+- **Joi valide la configuration** (`apps/backend/src/config/env.ts`). Toute nouvelle variable d'environnement est ajoutée au schéma Joi et à `.env.example`. Le backend refuse de démarrer si la configuration est invalide, et le message liste toutes les erreurs.
+- **class-validator et class-transformer valident les requêtes HTTP.** Chaque entrée (body, query) est décrite par une classe DTO dans `modules/<contexte>/presentation/http/dto/<action>.dto.ts`. On la branche sur la route avec les middlewares de `shared/presentation/http/validate.ts` :
+
+```ts
+router.post('/', validateBody(BookCourtDto), async (req, res) => {
+  const booking = await bookCourt.execute(req.body); // req.body est une instance de BookCourtDto
+  res.status(201).json(toBookingResponse(booking));
+});
+router.get('/', validateQuery(ListCourtsQueryDto), …); // DTO dans res.locals.query
+```
+
+Règles :
+
+- Les champs non déclarés dans le DTO sont refusés (`whitelist` + `forbidNonWhitelisted`). Une requête invalide reçoit une 400 `VALIDATION_ERROR`, avec le chemin de chaque champ en défaut.
+- Le projet n'utilise pas `emitDecoratorMetadata`, car esbuild ne le gère pas. Il faut donc toujours écrire le type explicitement : `@ValidateNested()` + `@Type(() => PlayerDto)` pour un objet imbriqué, `@Type(() => Number)` ou `@Type(() => Date)` pour convertir une valeur de query string. Ne pas activer `enableImplicitConversion`.
+- Les DTO ne servent qu'à la validation de forme (types, formats, bornes). Les règles métier restent dans le domaine. Exemple : un e-mail syntaxiquement valide est vérifié par le DTO, alors qu'un créneau déjà réservé est une règle du domaine.
+- Les décorateurs sont réservés aux DTO de la couche présentation. ESLint interdit `joi`, `class-validator` et `class-transformer` dans `domain` et `application`.
+
+## Healthcheck
+
+- `GET /api/health/live` vérifie seulement que le processus répond (200).
+- `GET /api/health` renvoie la version, l'uptime et l'état de chaque dépendance (`checks: { database: 'up' }`). Il répond 503 si l'une d'elles est indisponible. Le `HEALTHCHECK` de l'image de prod, celui de `docker compose` et la vérification après déploiement en CI (`PRODUCTION_URL`) l'utilisent.
+- Pour surveiller une nouvelle dépendance (e-mail, API padel…), implémenter le port `HealthIndicator` (`modules/health/application/health-indicator.ts`) dans la couche `infrastructure`, puis l'ajouter dans `app.ts`.
+
+## Conventions REST
+
+- Toutes les routes sont sous `/api`. Ressources au pluriel en `kebab-case` : `/api/courts`, `/api/tournaments/:tournamentId/registrations`.
+- Méthodes : `GET` lecture, `POST` création (201 + ressource), `PATCH` modification partielle, `PUT` remplacement, `DELETE` suppression (204).
+- Codes : 400 entrée invalide, 401 non authentifié, 403 interdit, 404 introuvable, 409 conflit (créneau déjà pris), 422 règle métier violée, 500 erreur interne.
+- Les erreurs ont toujours la forme `ApiErrorResponse` : `{ "error": { "code": "...", "message": "...", "details"?: [...] } }`. `details` liste les champs refusés pour `VALIDATION_ERROR`.
+- Champs JSON en `camelCase`, dates en ISO 8601 UTC.
+- Les types de chaque requête et réponse sont déclarés dans `libs/shared/contracts` et utilisés des deux côtés.
+- Listes paginées : `?page=&pageSize=`.
+
+## Front (apps/frontend)
+
+- Le code est rangé par fonctionnalité : `src/features/<contexte>/` (composants, vues, appels API). Le code transverse va dans `src/shared/`.
+- Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
+- Les écrans suivent les maquettes Figma. La bibliothèque de composants prévue est PrimeVue, d'après la planche de correspondance. Elle n'est pas encore installée.
+
+## Tests
+
+- Vitest partout. Les fichiers `*.spec.ts` sont placés à côté du code testé.
+- Domaine : tests unitaires purs, sans mock, sur chaque règle métier.
+- Cas d'usage : repositories en mémoire (fakes écrits à la main), pas de base de données.
+- Repositories TypeORM : tests d'intégration sur un vrai PostgreSQL. Leur mise en place (service PostgreSQL dans le job `test`) reste à faire avec le premier repository.
+- HTTP : `supertest` sur `createApp(env)` (voir `apps/backend/src/app.spec.ts`).
+- Front : `@vue/test-utils` et `fetch` simulé.
+- Toute nouvelle règle métier ou tout bug corrigé s'accompagne d'un test. La couverture est publiée par la CI (GitLab et Sonar).
+
+## Git et versions
+
+- `main` : production. Chaque merge déclenche une release `vX.Y.Z` et le déploiement.
+- `develop` : intégration. Chaque merge déclenche une release candidate `vX.Y.Z-rc.N`.
+- Branches de travail créées depuis `develop` : `feat/KAN-13-creer-un-compte`, `fix/KAN-25-double-reservation`. Merge request vers `develop`.
+- Le passage en production se fait par une merge request `develop` → `main`, fusionnée **avec un commit de merge** (pas de squash), pour que semantic-release retrouve les tags rc.
+- Les commits suivent **Conventional Commits** (vérifié par commitlint en CI), avec la clé Jira dans le scope ou le corps : `feat(booking): réserver un terrain (KAN-25)`. `feat` donne une version mineure, `fix` et `perf` une version de correctif, `BREAKING CHANGE:` une version majeure. `chore`, `docs`, `test`, `refactor` et `ci` ne créent pas de version.
+- Ne jamais créer ou modifier un tag à la main : semantic-release s'en charge.
+
+## CI/CD (.gitlab-ci.yml)
+
+| Étape    | Jobs                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| validate | `commitlint` (MR), `lint` (Prettier, ESLint, types)                                                                      |
+| test     | `test` (Vitest + couverture cobertura), `migrations` (PostgreSQL : run + check), `npm-audit`, `sast`, `secret_detection` |
+| quality  | `sonar` (si `SONAR_TOKEN` est défini, quality gate bloquante)                                                            |
+| release  | `release` : semantic-release sur `main` et `develop`                                                                     |
+| build    | `docker-build-check` (MR), `docker-publish` (image `app-prod` dans le registre GitLab)                                   |
+| scan     | `container-scan` (Trivy, bloque sur une vulnérabilité critique)                                                          |
+| deploy   | `deploy-production` (main, webhook), `sentry-release`                                                                    |
+
+Les variables CI/CD à définir sont listées en tête de `.gitlab-ci.yml`.
+
+## Docker et environnement
+
+- `docker compose up` : cible `app-dev` (Nx serve de l'API et du front, avec hot reload grâce au volume monté) et PostgreSQL 17.
+- `docker build --target app-prod .` : image de production qui contient l'API bundlée et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- Variables : voir `.env.example`. `.env` n'est jamais commité. Sentry est désactivé tant que `SENTRY_DSN` / `VITE_SENTRY_DSN` sont vides.
+
+## À décider
+
+- Hébergement de la production, qui détermine la cible de `DEPLOY_WEBHOOK_URL`.
