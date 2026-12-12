@@ -12,11 +12,12 @@ cp .env.example .env
 docker compose up          # front http://localhost:4200, API http://localhost:3000/api/health
 ```
 
-Sans Docker :
+Sans Docker pour le code (PostgreSQL reste dans Docker) :
 
 ```bash
-npm ci
-npm run dev
+npm ci                     # installe aussi les hooks Git (Husky)
+docker compose up -d db
+DATABASE_URL=postgres://allpadel:allpadel@localhost:5432/allpadel npm run dev
 ```
 
 ## Commandes utiles
@@ -29,5 +30,10 @@ npm run dev
 | `npm run format`        | formatage Prettier              |
 | `npm run build`         | build de production             |
 | `npx nx graph`          | graphe des projets du monorepo  |
+
+## Contribuer
+
+- `develop` est la branche par défaut. `main` et `develop` sont protégées : on crée une branche depuis `develop` (`feat/KAN-13-creer-un-compte`), puis on ouvre une merge request vers `develop`.
+- Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/), avec la clé Jira : `feat(booking): réserver un terrain (KAN-25)`. Le hook `commit-msg` refuse les autres formats.
 
 Architecture, conventions, workflow Git et CI/CD : voir [CLAUDE.md](CLAUDE.md).

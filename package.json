@@ -9,22 +9,27 @@
     "test:coverage": "nx run-many -t test -- --coverage && node tools/coverage-summary.mjs",
     "lint": "nx run-many -t lint typecheck",
     "format": "nx format:write",
-    "format:check": "nx format:check"
+    "format:check": "nx format:check",
+    "prepare": "husky || true"
   },
   "private": true,
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.0",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.0.0",
     "@nx/esbuild": "24.1.0",
     "@nx/eslint": "^24.1.0",
     "@nx/eslint-plugin": "24.1.0",
     "@nx/js": "24.1.0",
+    "@nx/nest": "^24.1.0",
     "@nx/node": "^24.1.0",
     "@nx/vite": "24.1.0",
     "@nx/vitest": "^24.1.0",
     "@nx/vue": "^24.1.0",
     "@nx/web": "24.1.0",
+    "@nx/webpack": "24.1.0",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/gitlab": "^13.3.5",
     "@swc-node/register": "1.11.1",
@@ -44,8 +49,10 @@
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.0.0",
     "eslint-plugin-vue": "^10.8.0",
+    "husky": "^9.1.7",
     "jiti": "2.4.2",
     "jsdom": "^27.1.0",
+    "lint-staged": "^17.7.0",
     "nx": "24.1.0",
     "prettier": "^3.8.1",
     "semantic-release": "^25.0.9",
@@ -57,7 +64,10 @@
     "vite": "^8.0.0",
     "vitest": "~5.0.1",
     "vue-eslint-parser": "^10.4.1",
-    "vue-tsc": "^2.2.8"
+    "vue-tsc": "^2.2.8",
+    "webpack": "~5.110.0",
+    "webpack-cli": "^7.0.0",
+    "webpack-dev-server": "^5.2.1"
   },
   "workspaces": [
     "apps/*",
@@ -65,16 +75,21 @@
   ],
   "packageManager": "npm@11.20.0",
   "dependencies": {
-    "@sentry/node": "^11.27.0",
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "@nestjs/platform-express": "^12.0.0",
     "@sentry/vue": "^11.27.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "express": "^5.1.0",
     "joi": "^18.3.2",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
     "typeorm": "^1.1.4",
     "vue": "^3.5.13",
     "vue-router": "^4.5.0"
+  },
+  "lint-staged": {
+    "*": "prettier --write --ignore-unknown"
   }
 }

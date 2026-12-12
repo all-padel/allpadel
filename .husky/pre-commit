@@ -1,0 +1,2 @@
+# Formate les fichiers indexés avec Prettier avant chaque commit
+npx lint-staged

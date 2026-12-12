@@ -9,7 +9,8 @@
       "node",
       "vitest"
     ],
-    "experimentalDecorators": true
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": [
     "vite.config.ts",

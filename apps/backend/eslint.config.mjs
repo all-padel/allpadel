@@ -32,8 +32,10 @@ const layer = (name, forbiddenLayers, forbiddenPackages) => ({
 });
 
 const frameworks = [
+  '@nestjs/*',
   'express',
   '@sentry/*',
+  'rxjs',
   'typeorm',
   'typeorm/*',
   'pg',
