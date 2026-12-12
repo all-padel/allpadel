@@ -5,6 +5,19 @@
   "nx": {
     "name": "backend",
     "targets": {
+      "build": {
+        "executor": "@nx/js:tsc",
+        "outputs": [
+          "{options.outputPath}"
+        ],
+        "options": {
+          "outputPath": "apps/backend/dist",
+          "main": "apps/backend/src/main.ts",
+          "rootDir": "apps/backend/src",
+          "tsConfig": "apps/backend/tsconfig.build.json",
+          "clean": true
+        }
+      },
       "prune-lockfile": {
         "dependsOn": [
           "build"
@@ -42,7 +55,6 @@
       "serve": {
         "continuous": true,
         "executor": "@nx/js:node",
-        "defaultConfiguration": "development",
         "dependsOn": [
           "build"
         ],
@@ -51,15 +63,8 @@
         },
         "options": {
           "buildTarget": "backend:build",
-          "runBuildTargetDependencies": false
-        },
-        "configurations": {
-          "development": {
-            "buildTarget": "backend:build:development"
-          },
-          "production": {
-            "buildTarget": "backend:build:production"
-          }
+          "runBuildTargetDependencies": false,
+          "watch": true
         }
       },
       "migration-create": {
