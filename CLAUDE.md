@@ -195,8 +195,39 @@ Règles :
 
 - Le code est rangé par fonctionnalité : `src/features/<contexte>/` (composants, vues, appels API). Le code transverse va dans `src/shared/`.
 - Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/allpadel-api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
+- Les textes de l'interface sont des labels vue-i18n déclarés dans `src/shared/i18n/locales/fr.ts` (voir ci-dessous).
 - Les couleurs du site sont des variables CSS déclarées dans `src/shared/styles/theme.css` (voir ci-dessous).
 - Les écrans suivent les maquettes Figma. La bibliothèque de composants prévue est PrimeVue, d'après la planche de correspondance. Elle n'est pas encore installée.
+
+### Textes de l'interface (vue-i18n)
+
+- **Aucun texte affiché en dur** dans les composants (titres, boutons, `aria-label`, messages) : tout passe par vue-i18n.
+- Les labels sont centralisés dans `src/shared/i18n/locales/fr.ts`, rangés par zone : `common` (réutilisés partout), `layout` (en-tête, pied de page), puis un bloc par page ou fonctionnalité (`home.visitor…`).
+- L'instance est créée dans `src/shared/i18n/index.ts` (Composition API, `legacy: false`, locale `fr`) et branchée **une seule fois** dans `main.ts` (`app.use(i18n)`). Rien à importer dans les composants pour le template.
+
+```vue
+<template>
+  <h1>{{ $t('home.visitor.hero.title') }}</h1>
+  <button :aria-label="$t('layout.header.search')"></button>
+  <!-- variable : '{price} € par joueur' -->
+  <p>{{ $t('home.visitor.booking.price', { price: 14 }) }}</p>
+  <!-- pluriel : 'aucune place | {n} place | {n} places' -->
+  <p>{{ $t('home.visitor.tournaments.places', count) }}</p>
+  <!-- liste : $tm pour récupérer le tableau, $rt pour chaque élément -->
+  <li v-for="(f, i) in $tm('home.visitor.audience.club.features')" :key="i">
+    {{ $rt(f) }}
+  </li>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n(); // dans le <script>, pour un computed par exemple
+</script>
+```
+
+- Les données qui viendront de l'API (noms de tournois, clubs…) ne sont pas des labels : elles restent dans les données.
+- Dans les messages, les caractères `@ { } | $` sont réservés : les échapper (`{'@'}`).
+- Dans les tests de composants, ajouter le plugin : `global: { plugins: [router, i18n] }`.
 
 ### Thème et couleurs
 
