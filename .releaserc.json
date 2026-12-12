@@ -10,9 +10,9 @@
     [
       "@semantic-release/exec",
       {
-        "successCmd": "echo \"APP_VERSION=${nextRelease.version}\" > release.env"
+        "successCmd": "echo \"version=${nextRelease.version}\" >> \"$GITHUB_OUTPUT\""
       }
     ],
-    "@semantic-release/gitlab"
+    "@semantic-release/github"
   ]
 }

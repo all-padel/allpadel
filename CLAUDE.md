@@ -39,7 +39,7 @@ libs/
 tools/                 Scripts du dépôt (ex. résumé de couverture pour la CI)
 Dockerfile             Cibles app-dev et app-prod
 docker-compose.yml     Environnement de dev (app + PostgreSQL)
-.gitlab-ci.yml         CI/CD
+.github/workflows/     CI/CD (GitHub Actions) : ci.yml, codeql.yml
 ```
 
 Pour créer un nouveau projet, utiliser un générateur Nx (`npx nx g @nx/js:lib libs/<domaine>/<nom> --bundler=none --unitTestRunner=vitest`) et ajouter son `package.json` aux étapes `COPY` du `Dockerfile`.
@@ -205,32 +205,38 @@ Règles :
 - Repositories TypeORM : tests d'intégration sur un vrai PostgreSQL. Leur mise en place (service PostgreSQL dans le job `test`) reste à faire avec le premier repository.
 - HTTP : module de test NestJS (`Test.createTestingModule`) + `configureApp` + `supertest`, en remplaçant les adapters par des fakes avec `overrideProvider`. Voir `shared/presentation/http/configure-app.spec.ts` et `modules/health/presentation/http/health.controller.spec.ts`.
 - Front : `@vue/test-utils` et `fetch` simulé.
-- Toute nouvelle règle métier ou tout bug corrigé s'accompagne d'un test. La couverture est publiée par la CI (GitLab et Sonar).
+- Toute nouvelle règle métier ou tout bug corrigé s'accompagne d'un test. La couverture est publiée par la CI (résumé du job `test` et Sonar).
 
 ## Git et versions
 
 - `main` : production. Chaque merge déclenche une release `vX.Y.Z` et le déploiement.
 - `develop` : intégration. Chaque merge déclenche une release candidate `vX.Y.Z-rc.N`.
-- `develop` est la branche par défaut. `main` et `develop` sont **protégées** : aucun push direct, tout passe par une merge request (pull request sur GitHub).
-- Branches de travail créées depuis `develop` : `feat/KAN-13-creer-un-compte`, `fix/KAN-25-double-reservation`. Merge request vers `develop`.
-- Le passage en production se fait par une merge request `develop` → `main`, fusionnée **avec un commit de merge** (pas de squash), pour que semantic-release retrouve les tags rc.
+- `develop` est la branche par défaut. `main` et `develop` sont **protégées** : aucun push direct, tout passe par une pull request, et la CI doit être verte pour fusionner.
+- Branches de travail créées depuis `develop` : `feat/KAN-13-creer-un-compte`, `fix/KAN-25-double-reservation`. Pull request vers `develop`.
+- Le passage en production se fait par une pull request `develop` → `main`, fusionnée **avec un commit de merge** (pas de squash), pour que semantic-release retrouve les tags rc.
 - Hooks Git (Husky, installés par `npm ci`) : `pre-commit` formate les fichiers indexés avec Prettier (lint-staged), `commit-msg` refuse un message non conforme (commitlint).
 - Les commits suivent **Conventional Commits** (vérifié par commitlint en local et en CI), avec la clé Jira dans le scope ou le corps : `feat(booking): réserver un terrain (KAN-25)`. `feat` donne une version mineure, `fix` et `perf` une version de correctif, `BREAKING CHANGE:` une version majeure. `chore`, `docs`, `test`, `refactor` et `ci` ne créent pas de version.
 - Ne jamais créer ou modifier un tag à la main : semantic-release s'en charge.
 
-## CI/CD (.gitlab-ci.yml)
+## CI/CD (GitHub Actions, `.github/workflows/`)
 
-| Étape    | Jobs                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------ |
-| validate | `commitlint` (MR), `lint` (Prettier, ESLint, types)                                                                      |
-| test     | `test` (Vitest + couverture cobertura), `migrations` (PostgreSQL : run + check), `npm-audit`, `sast`, `secret_detection` |
-| quality  | `sonar` (si `SONAR_TOKEN` est défini, quality gate bloquante)                                                            |
-| release  | `release` : semantic-release sur `main` et `develop`                                                                     |
-| build    | `docker-build-check` (MR), `docker-publish` (image `app-prod` dans le registre GitLab)                                   |
-| scan     | `container-scan` (Trivy, bloque sur une vulnérabilité critique)                                                          |
-| deploy   | `deploy-production` (main, webhook), `sentry-release`                                                                    |
+`ci.yml` tourne sur chaque pull request vers `develop` ou `main` et sur chaque push sur ces branches :
 
-Les variables CI/CD à définir sont listées en tête de `.gitlab-ci.yml`.
+| Étape    | Jobs                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| validate | `commitlint` (PR), `lint` (Prettier, ESLint, types)                                             |
+| test     | `test` (Vitest + couverture), `migrations` (PostgreSQL : run + check), `npm-audit`              |
+| quality  | `sonar` (si le secret `SONAR_TOKEN` est défini, quality gate bloquante)                         |
+| release  | `release` : semantic-release sur `main` et `develop` (tag + release GitHub)                     |
+| build    | `docker-build-check` (PR), `docker-publish` (image `app-prod` sur `ghcr.io/all-padel/allpadel`) |
+| scan     | `container-scan` (Trivy, bloque sur une vulnérabilité critique)                                 |
+| deploy   | `deploy-production` (main, si la variable `PRODUCTION_URL` est définie), `sentry-release`       |
+
+- `codeql.yml` : analyse de sécurité du code (CodeQL) sur les PR, les pushes et chaque lundi.
+- Secret scanning et push protection de GitHub sont activés : un push contenant un secret connu est refusé.
+- Les jobs `commitlint`, `lint`, `test`, `migrations`, `npm-audit`, `docker-build-check` et `analyze` (CodeQL) sont **obligatoires** pour fusionner dans `develop` et `main`.
+- Les actions tierces (hors `actions/*` et `github/*`) sont épinglées par SHA de commit.
+- Les secrets et variables à définir sont listés en tête de `ci.yml`.
 
 ## Docker et environnement
 
@@ -238,7 +244,7 @@ Les variables CI/CD à définir sont listées en tête de `.gitlab-ci.yml`.
 - Node 26 partout (`.nvmrc`, `engines`), images `node:26-alpine3.23`.
 - `docker build --target app-prod .` : image de production qui contient le backend compilé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
 - **L'image de prod doit rester la plus légère possible** : Alpine 3.23 nu + le seul binaire Node (ni npm ni yarn), les dépendances de production du backend élaguées (sourcemaps, typages, docs, CLI Sentry) et le code compilé. Ne rien y ajouter qui ne sert pas à l'exécution. Une nouvelle dépendance lourde du backend se justifie.
-- Build rapide : les manifestes (`package.json`, `package-lock.json`) sont copiés avant le code, donc l'installation des dépendances reste en cache tant qu'ils ne changent pas. En CI, le cache de build est stocké dans le registre (`$IMAGE:buildcache`).
+- Build rapide : les manifestes (`package.json`, `package-lock.json`) sont copiés avant le code, donc l'installation des dépendances reste en cache tant qu'ils ne changent pas. En CI, le cache de build Docker est stocké dans le cache GitHub Actions (`type=gha`).
 - Variables : voir `.env.example`. `.env` n'est jamais commité. Sentry est désactivé tant que `SENTRY_DSN` / `VITE_SENTRY_DSN` sont vides.
 
 ## À décider

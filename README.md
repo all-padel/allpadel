@@ -33,7 +33,7 @@ DATABASE_URL=postgres://allpadel:allpadel@localhost:5432/allpadel npm run dev
 
 ## Contribuer
 
-- `develop` est la branche par défaut. `main` et `develop` sont protégées : on crée une branche depuis `develop` (`feat/KAN-13-creer-un-compte`), puis on ouvre une merge request vers `develop`.
+- `develop` est la branche par défaut. `main` et `develop` sont protégées : on crée une branche depuis `develop` (`feat/KAN-13-creer-un-compte`), puis on ouvre une pull request vers `develop`. La CI (GitHub Actions) doit passer pour pouvoir fusionner.
 - Messages de commit au format [Conventional Commits](https://www.conventionalcommits.org/fr/), avec la clé Jira : `feat(booking): réserver un terrain (KAN-25)`. Le hook `commit-msg` refuse les autres formats.
 
 Architecture, conventions, workflow Git et CI/CD : voir [CLAUDE.md](CLAUDE.md).
