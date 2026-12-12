@@ -6,43 +6,16 @@
     "name": "backend",
     "targets": {
       "build": {
-        "executor": "@nx/esbuild:esbuild",
+        "executor": "@nx/js:tsc",
         "outputs": [
           "{options.outputPath}"
         ],
-        "defaultConfiguration": "production",
         "options": {
-          "platform": "node",
           "outputPath": "apps/backend/dist",
-          "format": [
-            "cjs"
-          ],
-          "bundle": true,
           "main": "apps/backend/src/main.ts",
-          "tsConfig": "apps/backend/tsconfig.app.json",
-          "assets": [
-            "apps/backend/src/assets"
-          ],
-          "esbuildOptions": {
-            "sourcemap": true,
-            "outExtension": {
-              ".js": ".js"
-            }
-          },
-          "thirdParty": false,
-          "skipTypeCheck": true,
-          "declaration": false
-        },
-        "configurations": {
-          "development": {},
-          "production": {
-            "esbuildOptions": {
-              "sourcemap": false,
-              "outExtension": {
-                ".js": ".js"
-              }
-            }
-          }
+          "rootDir": "apps/backend/src",
+          "tsConfig": "apps/backend/tsconfig.build.json",
+          "clean": true
         }
       },
       "prune-lockfile": {
@@ -81,11 +54,17 @@
       },
       "serve": {
         "continuous": true,
+        "executor": "@nx/js:node",
         "dependsOn": [
-          "^build"
+          "build"
         ],
         "readyWhen": {
           "signal": true
+        },
+        "options": {
+          "buildTarget": "backend:build",
+          "runBuildTargetDependencies": false,
+          "watch": true
         }
       },
       "migration-create": {
@@ -133,16 +112,25 @@
     }
   },
   "dependencies": {
-    "express": "^5.1.0",
-    "@sentry/node": "^11.27.0",
-    "typeorm": "^1.1.4",
-    "pg": "^8.23.1",
-    "joi": "^18.3.2",
-    "class-validator": "^0.15.1",
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.0.0",
+    "@nestjs/platform-express": "^12.0.0",
+    "@nestjs/serve-static": "^12.1.1",
+    "@nestjs/terminus": "^12.2.1",
+    "@nestjs/typeorm": "^12.0.3",
+    "@sentry/nestjs": "^11.27.0",
     "class-transformer": "^0.5.1",
-    "reflect-metadata": "^0.2.2"
+    "class-validator": "^0.15.1",
+    "joi": "^18.3.2",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "tslib": "^2.3.0",
+    "typeorm": "^1.1.4"
   },
   "devDependencies": {
-    "@allpadel/shared-contracts": "*"
+    "@allpadel/shared-contracts": "*",
+    "@nestjs/testing": "^12.0.0"
   }
 }

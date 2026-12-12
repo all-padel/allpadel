@@ -7,7 +7,8 @@ const apiVersion = ref<string | null>(null);
 
 onMounted(async () => {
   try {
-    apiVersion.value = (await apiGet<HealthResponse>('/health')).version;
+    const health = await apiGet<HealthResponse>('/health');
+    apiVersion.value = String(health.details['app']?.['version'] ?? '');
   } catch {
     apiVersion.value = null;
   }

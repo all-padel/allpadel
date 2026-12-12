@@ -14,8 +14,9 @@ Toujours passer par Nx (`npx nx …` ou les scripts npm), jamais par l'outil sou
 
 ```bash
 npm ci                         # installer
-npm run dev                    # API (http://localhost:3000) + front (http://localhost:4200)
-docker compose up              # idem dans Docker, avec PostgreSQL
+docker compose up              # tout dans Docker : backend (:3000), front (:4200), PostgreSQL (:5432)
+docker compose up -d db        # seulement PostgreSQL, pour lancer le reste hors Docker :
+npm run dev                    # backend + front (DATABASE_URL obligatoire, voir .env.example)
 npm test                       # tests unitaires (Vitest) de tous les projets
 npm run test:coverage          # tests + couverture (coverage/<projet>/) + total
 npm run lint                   # ESLint + vérification des types
@@ -31,7 +32,7 @@ Avant de dire qu'une tâche est terminée : `npm run lint`, `npm test` et `npx n
 
 ```
 apps/
-  backend/             API REST Node.js (Express 5, TypeScript, build esbuild)
+  backend/             API REST NestJS 12 (TypeScript, compilé avec tsc)
   frontend/            Front Vue 3 + Vite + Vue Router
 libs/
   shared/contracts/    Types des requêtes/réponses REST partagés entre backend et frontend
@@ -43,7 +44,7 @@ docker-compose.yml     Environnement de dev (app + PostgreSQL)
 
 Pour créer un nouveau projet, utiliser un générateur Nx (`npx nx g @nx/js:lib libs/<domaine>/<nom> --bundler=none --unitTestRunner=vitest`) et ajouter son `package.json` aux étapes `COPY` du `Dockerfile`.
 
-`libs/shared/contracts` ne contient **que des types** : on l'importe avec `import type`. Une valeur exécutée à l'exécution (schéma de validation, constante) ne doit pas y être placée sans revoir le build de l'API.
+`libs/shared/contracts` ne contient **que des types** : on l'importe avec `import type`. Une valeur exécutée à l'exécution (constante, fonction) ne doit pas y être placée sans revoir le build du backend.
 
 ## Architecture du backend (apps/backend) : clean architecture + DDD
 
@@ -70,6 +71,7 @@ Ne créer un module que lorsqu'on attaque sa partie. Le code commun à tous les 
 
 ```
 modules/<contexte>/
+  <contexte>.module.ts   Module NestJS du contexte : câble ports, adapters et cas d'usage.
   domain/          Entités, value objects, agrégats, événements, erreurs métier,
                    interfaces des repositories (ports). TypeScript pur.
   application/     Cas d'usage (un par fichier) et ports des services externes.
@@ -77,16 +79,44 @@ modules/<contexte>/
   infrastructure/  Adapters : repositories TypeORM, e-mail, paiement, OAuth, API padel.
     persistence/   Schémas TypeORM (*.schema.ts), mappers domaine <-> ligne, repositories.
   presentation/
-    http/          Routeurs Express et DTO d'entrée (class-validator) : validation,
-                   appel du cas d'usage, conversion vers les types de libs/shared/contracts.
+    http/          Contrôleurs NestJS et DTO d'entrée (class-validator) : appel du cas
+                   d'usage, conversion vers les types de libs/shared/contracts.
 ```
 
 **Règle de dépendance** (vérifiée par ESLint dans `apps/backend/eslint.config.mjs`) :
 
-- `domain` n'importe ni les autres couches, ni Express, ni la base de données, ni Sentry.
+- `domain` et `application` sont du TypeScript pur. Ils n'importent ni NestJS (`@nestjs/*`, donc pas de `@Injectable()`), ni Express, ni TypeORM, ni Sentry, ni les bibliothèques de validation.
 - `application` n'importe que `domain`, jamais `infrastructure` ni `presentation`.
-- `infrastructure` peut importer `domain` et `application`, mais pas `presentation`.
-- Le câblage se fait dans `apps/backend/src/app.ts` (racine de composition). C'est le seul endroit qui instancie les adapters et les injecte dans les cas d'usage par le constructeur. Pas de conteneur d'injection.
+- `infrastructure` peut importer `domain` et `application` (ainsi que NestJS et TypeORM), mais pas `presentation`.
+- `presentation` (contrôleurs, DTO) appelle les cas d'usage.
+
+**Injection de dépendances avec NestJS.** Les cas d'usage n'ont pas de décorateur : c'est le module du contexte qui les construit avec `useFactory`. Chaque port est identifié par un token `Symbol` déclaré à côté de son interface :
+
+```ts
+// domain/booking.repository.ts
+export interface BookingRepository {
+  save(booking: Booking): Promise<void>; /* … */
+}
+export const BOOKING_REPOSITORY = Symbol('BookingRepository');
+
+// booking.module.ts
+@Module({
+  imports: [TypeOrmModule.forFeature([bookingSchema])],
+  controllers: [BookingController],
+  providers: [
+    { provide: BOOKING_REPOSITORY, useClass: TypeOrmBookingRepository },
+    {
+      provide: BookCourtUseCase,
+      useFactory: (bookings: BookingRepository) =>
+        new BookCourtUseCase(bookings),
+      inject: [BOOKING_REPOSITORY],
+    },
+  ],
+})
+export class BookingModule {}
+```
+
+Le module est ensuite ajouté aux `imports` de `apps/backend/src/app.module.ts`. Les adapters d'infrastructure (`TypeOrmBookingRepository`) peuvent utiliser `@Injectable()` et `@InjectRepository()`.
 
 Un module n'importe pas l'intérieur d'un autre module. S'il a besoin d'un autre contexte, il déclare un port dans sa couche `application`, implémenté en `infrastructure`.
 
@@ -101,12 +131,12 @@ Un module n'importe pas l'intérieur d'un autre module. S'il a besoin d'un autre
 
 ### Nommage des fichiers
 
-`kebab-case` avec suffixe : `booking.entity.ts`, `time-slot.value-object.ts`, `booking.repository.ts` (interface), `typeorm-booking.repository.ts` (implémentation), `booking.schema.ts` (schéma TypeORM), `booking.mapper.ts`, `book-court.use-case.ts` (classe avec une méthode `execute`), `booking.router.ts`. Les imports relatifs se terminent par `.js`.
+`kebab-case` avec suffixe : `booking.entity.ts`, `time-slot.value-object.ts`, `booking.repository.ts` (interface), `typeorm-booking.repository.ts` (implémentation), `booking.schema.ts` (schéma TypeORM), `booking.mapper.ts`, `book-court.use-case.ts` (classe avec une méthode `execute`), `booking.controller.ts`, `book-court.dto.ts`, `booking.module.ts`. Les imports relatifs se terminent par `.js`.
 
 ## Base de données : PostgreSQL + TypeORM
 
 - PostgreSQL 17 (service `db` de `docker compose`). Connexion par `DATABASE_URL`.
-- TypeORM 1.x, configuré dans `apps/backend/src/shared/infrastructure/database/`. `data-source.ts` crée la connexion. `cli-data-source.ts` sert au CLI. `entities.ts` liste les schémas, et `migrations/index.ts` les migrations.
+- TypeORM 1.x via `@nestjs/typeorm`, configuré dans `apps/backend/src/shared/infrastructure/database/`. `data-source.ts` contient les options communes, `database.module.ts` la connexion NestJS, et `cli-data-source.ts` sert au CLI. `entities.ts` liste les schémas, et `migrations/index.ts` les migrations.
 - **Le domaine ne connaît pas TypeORM.** Pas de décorateurs `@Entity` sur les entités du domaine. La persistance est décrite par des `EntitySchema` dans `modules/<contexte>/infrastructure/persistence/<agrégat>.schema.ts`. Un mapper convertit l'agrégat du domaine en ligne et inversement. Le repository TypeORM implémente l'interface déclarée dans `domain`. ESLint interdit `typeorm` et `pg` dans `domain` et `application`.
 - Nommage en base : `snake_case` (`SnakeNamingStrategy`). Les propriétés TypeScript restent en `camelCase`. Tables au singulier (`booking`, `court`). Clés primaires `uuid`. Dates en `timestamptz`.
 - **Le schéma n'évolue que par migrations** : `synchronize` est désactivé et doit le rester. Une migration commitée n'est jamais modifiée : on en ajoute une nouvelle.
@@ -120,37 +150,36 @@ npx nx run backend:migration-show                             # état des migrat
 npx nx run backend:migration-check                            # échoue si un schéma n'a pas sa migration
 ```
 
-Après avoir généré une migration : relire le SQL, puis **l'ajouter à `migrations/index.ts`**. Le backend est bundlé en un seul fichier, donc il n'y a pas de chargement par glob. Le test `migrations/index.spec.ts` échoue si une migration n'est pas listée. Ces commandes lisent `DATABASE_URL` : en local, avec `docker compose`, utiliser `postgres://allpadel:allpadel@localhost:5432/allpadel`.
+Après avoir généré une migration : relire le SQL, puis **l'ajouter à `migrations/index.ts`**. La liste est explicite plutôt que chargée par glob, pour que le même code fonctionne avec les sources `.ts` (CLI, tests) et le build `.js`. Le test `migrations/index.spec.ts` échoue si une migration n'est pas listée. Ces commandes lisent `DATABASE_URL` : en local, avec `docker compose`, utiliser `postgres://allpadel:allpadel@localhost:5432/allpadel`.
 
-Au démarrage, le backend applique les migrations en attente si `RUN_MIGRATIONS=true` (valeur par défaut en production et dans `docker compose`). Sans `DATABASE_URL`, il démarre sans base en dev et refuse de démarrer en production.
+Au démarrage, le backend applique les migrations en attente si `RUN_MIGRATIONS=true` (valeur par défaut en production et dans `docker compose`). `DATABASE_URL` est obligatoire, sauf pour les tests unitaires.
 
 ## Validation
 
 Deux bibliothèques, chacune avec un rôle précis :
 
-- **Joi valide la configuration** (`apps/backend/src/config/env.ts`). Toute nouvelle variable d'environnement est ajoutée au schéma Joi et à `.env.example`. Le backend refuse de démarrer si la configuration est invalide, et le message liste toutes les erreurs.
-- **class-validator et class-transformer valident les requêtes HTTP.** Chaque entrée (body, query) est décrite par une classe DTO dans `modules/<contexte>/presentation/http/dto/<action>.dto.ts`. On la branche sur la route avec les middlewares de `shared/presentation/http/validate.ts` :
+- **Joi valide la configuration** (`apps/backend/src/config/env.ts`). Le schéma est branché sur `ConfigModule` (`@nestjs/config`). Toute nouvelle variable d'environnement est ajoutée au schéma Joi, à l'interface `Env` et à `.env.example`. On la lit avec `ConfigService<Env, true>`, par exemple `config.get('port', { infer: true })`, et jamais avec `process.env` directement. Le backend refuse de démarrer si la configuration est invalide, et le message liste toutes les erreurs.
+- **class-validator et class-transformer valident les requêtes HTTP.** Chaque entrée (body, query, params) est décrite par une classe DTO dans `modules/<contexte>/presentation/http/dto/<action>.dto.ts`. Le `ValidationPipe` global (`shared/presentation/http/request-validation.exception.ts`, branché par `configureApp`) l'applique automatiquement :
 
 ```ts
-router.post('/', validateBody(BookCourtDto), async (req, res) => {
-  const booking = await bookCourt.execute(req.body); // req.body est une instance de BookCourtDto
-  res.status(201).json(toBookingResponse(booking));
-});
-router.get('/', validateQuery(ListCourtsQueryDto), …); // DTO dans res.locals.query
+@Post()
+async book(@Body() dto: BookCourtDto): Promise<BookingResponse> { // dto est une instance validée
+  return toBookingResponse(await this.bookCourt.execute(dto));
+}
 ```
 
 Règles :
 
 - Les champs non déclarés dans le DTO sont refusés (`whitelist` + `forbidNonWhitelisted`). Une requête invalide reçoit une 400 `VALIDATION_ERROR`, avec le chemin de chaque champ en défaut.
-- Le projet n'utilise pas `emitDecoratorMetadata`, car esbuild ne le gère pas. Il faut donc toujours écrire le type explicitement : `@ValidateNested()` + `@Type(() => PlayerDto)` pour un objet imbriqué, `@Type(() => Number)` ou `@Type(() => Date)` pour convertir une valeur de query string. Ne pas activer `enableImplicitConversion`.
+- Il faut toujours écrire le type explicitement : `@ValidateNested()` + `@Type(() => PlayerDto)` pour un objet imbriqué, `@Type(() => Number)` ou `@Type(() => Date)` pour convertir une valeur de query string. `enableImplicitConversion` reste désactivé : `"1"` ne doit pas devenir `true` en silence.
 - Les DTO ne servent qu'à la validation de forme (types, formats, bornes). Les règles métier restent dans le domaine. Exemple : un e-mail syntaxiquement valide est vérifié par le DTO, alors qu'un créneau déjà réservé est une règle du domaine.
 - Les décorateurs sont réservés aux DTO de la couche présentation. ESLint interdit `joi`, `class-validator` et `class-transformer` dans `domain` et `application`.
 
 ## Healthcheck
 
 - `GET /api/health/live` vérifie seulement que le processus répond (200).
-- `GET /api/health` renvoie la version, l'uptime et l'état de chaque dépendance (`checks: { database: 'up' }`). Il répond 503 si l'une d'elles est indisponible. Le `HEALTHCHECK` de l'image de prod, celui de `docker compose` et la vérification après déploiement en CI (`PRODUCTION_URL`) l'utilisent.
-- Pour surveiller une nouvelle dépendance (e-mail, API padel…), implémenter le port `HealthIndicator` (`modules/health/application/health-indicator.ts`) dans la couche `infrastructure`, puis l'ajouter dans `app.ts`.
+- `GET /api/health` suit le format de `@nestjs/terminus`. `details.database` donne l'état de PostgreSQL (ping, 2 s max), et `details.app` la version et l'uptime. Il répond 503 si une dépendance est indisponible. Le `HEALTHCHECK` de l'image de prod, celui de `docker compose` et la vérification après déploiement en CI (`PRODUCTION_URL`) l'utilisent.
+- Pour surveiller une nouvelle dépendance (e-mail, API padel…), ajouter un indicateur dans `modules/health/presentation/http/health.controller.ts`. On peut utiliser un indicateur fourni par Terminus (`HttpHealthIndicator`…) ou `HealthIndicatorService.check('<nom>')`.
 
 ## Conventions REST
 
@@ -174,7 +203,7 @@ Règles :
 - Domaine : tests unitaires purs, sans mock, sur chaque règle métier.
 - Cas d'usage : repositories en mémoire (fakes écrits à la main), pas de base de données.
 - Repositories TypeORM : tests d'intégration sur un vrai PostgreSQL. Leur mise en place (service PostgreSQL dans le job `test`) reste à faire avec le premier repository.
-- HTTP : `supertest` sur `createApp(env)` (voir `apps/backend/src/app.spec.ts`).
+- HTTP : module de test NestJS (`Test.createTestingModule`) + `configureApp` + `supertest`, en remplaçant les adapters par des fakes avec `overrideProvider`. Voir `shared/presentation/http/configure-app.spec.ts` et `modules/health/presentation/http/health.controller.spec.ts`.
 - Front : `@vue/test-utils` et `fetch` simulé.
 - Toute nouvelle règle métier ou tout bug corrigé s'accompagne d'un test. La couverture est publiée par la CI (GitLab et Sonar).
 
@@ -182,9 +211,11 @@ Règles :
 
 - `main` : production. Chaque merge déclenche une release `vX.Y.Z` et le déploiement.
 - `develop` : intégration. Chaque merge déclenche une release candidate `vX.Y.Z-rc.N`.
+- `develop` est la branche par défaut. `main` et `develop` sont **protégées** : aucun push direct, tout passe par une merge request (pull request sur GitHub).
 - Branches de travail créées depuis `develop` : `feat/KAN-13-creer-un-compte`, `fix/KAN-25-double-reservation`. Merge request vers `develop`.
 - Le passage en production se fait par une merge request `develop` → `main`, fusionnée **avec un commit de merge** (pas de squash), pour que semantic-release retrouve les tags rc.
-- Les commits suivent **Conventional Commits** (vérifié par commitlint en CI), avec la clé Jira dans le scope ou le corps : `feat(booking): réserver un terrain (KAN-25)`. `feat` donne une version mineure, `fix` et `perf` une version de correctif, `BREAKING CHANGE:` une version majeure. `chore`, `docs`, `test`, `refactor` et `ci` ne créent pas de version.
+- Hooks Git (Husky, installés par `npm ci`) : `pre-commit` formate les fichiers indexés avec Prettier (lint-staged), `commit-msg` refuse un message non conforme (commitlint).
+- Les commits suivent **Conventional Commits** (vérifié par commitlint en local et en CI), avec la clé Jira dans le scope ou le corps : `feat(booking): réserver un terrain (KAN-25)`. `feat` donne une version mineure, `fix` et `perf` une version de correctif, `BREAKING CHANGE:` une version majeure. `chore`, `docs`, `test`, `refactor` et `ci` ne créent pas de version.
 - Ne jamais créer ou modifier un tag à la main : semantic-release s'en charge.
 
 ## CI/CD (.gitlab-ci.yml)
@@ -203,8 +234,11 @@ Les variables CI/CD à définir sont listées en tête de `.gitlab-ci.yml`.
 
 ## Docker et environnement
 
-- `docker compose up` : cible `app-dev` (Nx serve de l'API et du front, avec hot reload grâce au volume monté) et PostgreSQL 17.
-- `docker build --target app-prod .` : image de production qui contient l'API bundlée et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- `docker compose up` : cible `app-dev` (Nx serve du backend et du front, avec hot reload grâce au volume monté) et PostgreSQL 17.
+- Node 26 partout (`.nvmrc`, `engines`), images `node:26-alpine3.23`.
+- `docker build --target app-prod .` : image de production qui contient le backend compilé et sert le front compilé (`WEB_DIST_DIR`). Healthcheck sur `/api/health`.
+- **L'image de prod doit rester la plus légère possible** : Alpine 3.23 nu + le seul binaire Node (ni npm ni yarn), les dépendances de production du backend élaguées (sourcemaps, typages, docs, CLI Sentry) et le code compilé. Ne rien y ajouter qui ne sert pas à l'exécution. Une nouvelle dépendance lourde du backend se justifie.
+- Build rapide : les manifestes (`package.json`, `package-lock.json`) sont copiés avant le code, donc l'installation des dépendances reste en cache tant qu'ils ne changent pas. En CI, le cache de build est stocké dans le registre (`$IMAGE:buildcache`).
 - Variables : voir `.env.example`. `.env` n'est jamais commité. Sentry est désactivé tant que `SENTRY_DSN` / `VITE_SENTRY_DSN` sont vides.
 
 ## À décider
