@@ -195,7 +195,80 @@ Règles :
 
 - Le code est rangé par fonctionnalité : `src/features/<contexte>/` (composants, vues, appels API). Le code transverse va dans `src/shared/`.
 - Les appels HTTP passent par `src/shared/api/http-client.ts`. En dev, Vite relaie `/allpadel-api` vers l'API. En prod, le front et l'API sont servis depuis la même origine.
-- Les écrans suivent les maquettes Figma. La bibliothèque de composants prévue est PrimeVue, d'après la planche de correspondance. Elle n'est pas encore installée.
+- Les textes de l'interface sont des labels vue-i18n déclarés dans `src/shared/i18n/locales/fr.ts` (voir ci-dessous).
+- Les couleurs du site sont des variables CSS déclarées dans `src/shared/styles/theme.css` (voir ci-dessous).
+- Les écrans suivent les maquettes Figma. Les composants d'interface viennent de **PrimeVue** (voir ci-dessous).
+
+### Composants : PrimeVue
+
+- PrimeVue fournit les composants d'interface (`Button`, `Tag`, `SelectButton`, `Divider`, plus tard `InputText`, `Dialog`, `DataTable`…). **On ne recode pas à la main un composant que PrimeVue fournit.** Seules la mise en page des écrans et les vues sans équivalent (ex. grille des créneaux) restent faites main.
+- Le plugin est branché **une seule fois** dans `main.ts` (`app.use(PrimeVue, { theme })`), en mode clair uniquement.
+- Le thème est un preset dans `src/shared/ui/primevue-preset.ts` : il part d'Aura et remplace ses valeurs par les variables de `theme.css` (couleur principale = `--color-gold`, boutons arrondis…). Pour changer l'apparence de **tous** les composants d'un type, on modifie le preset, pas chaque écran. Doc des tokens : https://primevue.org/theming/styled/
+- Dans un composant, on importe uniquement ce qu'on utilise (le reste n'est pas inclus dans le build) :
+
+```vue
+<script setup lang="ts">
+import Button from 'primevue/button';
+</script>
+
+<template>
+  <!-- lien de navigation avec le style d'un bouton -->
+  <Button as="router-link" to="/login" :label="$t('common.login')" />
+  <!-- variantes : severity="contrast" (noir), size="small", variant="text" -->
+  <Button severity="contrast" :label="$t('…')" @click="…" />
+</template>
+```
+
+- Ajustement ponctuel d'un composant pour un écran : style `scoped` avec `:deep(.p-…)` (ex. les jours du planning, un `SelectButton` présenté en onglets).
+- Dans les tests de composants : `global: { plugins: [...appPlugins] }` (`src/test/plugins.ts`, qui contient router, i18n et PrimeVue).
+
+### Textes de l'interface (vue-i18n)
+
+- **Aucun texte affiché en dur** dans les composants (titres, boutons, `aria-label`, messages) : tout passe par vue-i18n.
+- Les labels sont centralisés dans `src/shared/i18n/locales/fr.ts`, rangés par zone : `common` (réutilisés partout), `layout` (en-tête, pied de page), puis un bloc par page ou fonctionnalité (`home.visitor…`).
+- L'instance est créée dans `src/shared/i18n/index.ts` (Composition API, `legacy: false`, locale `fr`) et branchée **une seule fois** dans `main.ts` (`app.use(i18n)`). Rien à importer dans les composants pour le template.
+
+```vue
+<template>
+  <h1>{{ $t('home.visitor.hero.title') }}</h1>
+  <button :aria-label="$t('layout.header.search')"></button>
+  <!-- variable : '{price} € par joueur' -->
+  <p>{{ $t('home.visitor.booking.price', { price: 14 }) }}</p>
+  <!-- pluriel : 'aucune place | {n} place | {n} places' -->
+  <p>{{ $t('home.visitor.tournaments.places', count) }}</p>
+  <!-- liste : $tm pour récupérer le tableau, $rt pour chaque élément -->
+  <li v-for="(f, i) in $tm('home.visitor.audience.club.features')" :key="i">
+    {{ $rt(f) }}
+  </li>
+</template>
+
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+const { t } = useI18n(); // dans le <script>, pour un computed par exemple
+</script>
+```
+
+- Les données qui viendront de l'API (noms de tournois, clubs…) ne sont pas des labels : elles restent dans les données.
+- Dans les messages, les caractères `@ { } | $` sont réservés : les échapper (`{'@'}`).
+- Dans les tests de composants, utiliser `global: { plugins: [...appPlugins] }` (voir PrimeVue ci-dessus).
+
+### Thème et couleurs
+
+- `src/shared/styles/theme.css` déclare toutes les couleurs du site comme variables CSS sur `:root`. Elles reprennent les variables du Figma. Les noms sont en anglais, avec le nom Figma en commentaire (`--color-gold` ↔ `or`).
+- Le thème est importé **une seule fois**, en tête de `src/styles.css` (`@import './shared/styles/theme.css';`), lui-même importé par `main.ts`. Les variables sont donc disponibles partout, sans import dans les composants.
+- **Aucune couleur en dur** (`#b79456`, `rgb(...)`) dans les composants : on utilise toujours une variable.
+
+```vue
+<style scoped>
+.button {
+  background-color: var(--color-gold);
+  color: var(--color-white);
+  border: 1px solid var(--color-border);
+}
+</style>
+```
+
+- Pour une nouvelle couleur : l'ajouter d'abord dans le Figma, puis dans `theme.css` avec le même principe de nommage.
 
 ## Tests
 

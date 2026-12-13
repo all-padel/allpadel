@@ -19,6 +19,12 @@ export default defineConfig(() => ({
     host: 'localhost',
   },
   plugins: [vue(), nxReadySignal()],
+  // Options de compilation de vue-i18n (Composition API uniquement, pas de devtools en prod)
+  define: {
+    __VUE_I18N_FULL_INSTALL__: true,
+    __VUE_I18N_LEGACY_API__: false,
+    __INTLIFY_PROD_DEVTOOLS__: false,
+  },
   build: {
     outDir: './dist',
     emptyOutDir: true,
