@@ -4,6 +4,9 @@
  * Le nom Figma de chaque couleur est indiqué en commentaire.
  */
 :root {
+  /* Le site n'a qu'un thème clair (utilisé aussi par PrimeVue). */
+  color-scheme: light;
+
   /* Couleurs de base */
   --color-black: #0a0a0b; /* noir */
   --color-white: #ffffff; /* blanc */

@@ -1,14 +1,13 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import i18n from '../../../shared/i18n';
-import router from '../../../router';
+import { appPlugins } from '../../../test/plugins';
 import { bookingPreview } from '../visitor-home.data';
 import BookingPreviewCard from './BookingPreviewCard.vue';
 
 function mountCard() {
   return mount(BookingPreviewCard, {
     props: { preview: bookingPreview },
-    global: { plugins: [router, i18n] },
+    global: { plugins: [...appPlugins] },
   });
 }
 
