@@ -62,7 +62,7 @@ FROM ${NODE_IMAGE} AS node-runtime
 # ---------- Production : Alpine nu + binaire Node, sans npm
 FROM ${ALPINE_IMAGE} AS app-prod
 ARG APP_VERSION=0.0.0-dev
-RUN apk add --no-cache libstdc++ \
+RUN apk add --no-cache libstdc++ libatomic \
  && addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
