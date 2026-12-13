@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Tag from 'primevue/tag';
 import { RouterLink } from 'vue-router';
 import {
   FEW_PLACES_THRESHOLD,
@@ -33,7 +34,7 @@ defineProps<{ tournaments: UpcomingTournament[] }>();
             <p class="name__title">{{ tournament.name }}</p>
             <p class="name__details">{{ tournament.details }}</p>
           </div>
-          <span class="level">{{ tournament.level }}</span>
+          <Tag class="level" severity="secondary" :value="tournament.level" />
           <span
             class="places"
             :class="{
@@ -133,15 +134,11 @@ defineProps<{ tournaments: UpcomingTournament[] }>();
   line-height: 22px;
   color: var(--color-gray);
 }
+/* Badge de niveau : Tag de PrimeVue (taille et couleurs dans le preset). */
 .level {
-  padding: 5px 0 4px;
   border: 1.5px solid var(--color-black);
-  border-radius: 5px;
   font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
   line-height: 22px;
-  text-align: center;
 }
 .places {
   display: flex;

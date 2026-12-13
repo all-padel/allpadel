@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppFooter from '../layout/AppFooter.vue';
 import AppHeader from '../layout/AppHeader.vue';
-import AppButton from '../ui/AppButton.vue';
+import Button from 'primevue/button';
 </script>
 
 <template>
@@ -9,7 +9,7 @@ import AppButton from '../ui/AppButton.vue';
   <main class="coming-soon">
     <h1 class="title">{{ $t('comingSoon.title') }}</h1>
     <p class="text">{{ $t('comingSoon.text') }}</p>
-    <AppButton to="/">{{ $t('common.backToHome') }}</AppButton>
+    <Button as="router-link" to="/" :label="$t('common.backToHome')" />
   </main>
   <AppFooter />
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppFooter from '../../shared/layout/AppFooter.vue';
 import AppHeader from '../../shared/layout/AppHeader.vue';
-import AppButton from '../../shared/ui/AppButton.vue';
+import Button from 'primevue/button';
 import { RouterLink } from 'vue-router';
 import AudienceSection from './components/AudienceSection.vue';
 import BookingPreviewCard from './components/BookingPreviewCard.vue';
@@ -23,7 +23,11 @@ import {
         <h1 class="headline">{{ $t('home.visitor.hero.title') }}</h1>
         <p class="hero__tagline">{{ $t('home.visitor.hero.tagline') }}</p>
         <div class="hero__actions">
-          <AppButton to="/login">{{ $t('home.visitor.hero.book') }}</AppButton>
+          <Button
+            as="router-link"
+            to="/login"
+            :label="$t('home.visitor.hero.book')"
+          />
           <RouterLink to="/courts" class="hero__link">{{
             $t('home.visitor.hero.allClubs')
           }}</RouterLink>

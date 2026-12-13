@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Divider from 'primevue/divider';
 import { RouterLink } from 'vue-router';
 
 const columns = [
@@ -60,7 +61,10 @@ const year = new Date().getFullYear();
           </ul>
         </nav>
       </div>
-      <p class="copyright">{{ $t('layout.footer.copyright', { year }) }}</p>
+      <div>
+        <Divider />
+        <p class="copyright">{{ $t('layout.footer.copyright', { year }) }}</p>
+      </div>
     </div>
   </footer>
 </template>
@@ -120,7 +124,6 @@ const year = new Date().getFullYear();
 }
 .copyright {
   padding-top: 22px;
-  border-top: 1px solid var(--color-black);
   font-size: 14px;
   color: var(--color-gray-light);
 }

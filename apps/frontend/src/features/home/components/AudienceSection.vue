@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import AppButton from '../../../shared/ui/AppButton.vue';
+import Button from 'primevue/button';
 import type { AudienceBlock } from '../visitor-home.data';
 
 defineProps<{ blocks: AudienceBlock[] }>();
@@ -23,9 +23,12 @@ defineProps<{ blocks: AudienceBlock[] }>();
             {{ $rt(feature) }}
           </li>
         </ul>
-        <AppButton :to="block.to" variant="dark">
-          {{ $t(`home.visitor.audience.${block.key}.action`) }}
-        </AppButton>
+        <Button
+          as="router-link"
+          :to="block.to"
+          severity="contrast"
+          :label="$t(`home.visitor.audience.${block.key}.action`)"
+        />
       </div>
     </div>
   </section>

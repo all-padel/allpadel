@@ -2,7 +2,7 @@
 import { RouterLink } from 'vue-router';
 import logoUrl from '../assets/logo-all-padel.svg';
 import searchUrl from '../assets/search.svg';
-import AppButton from '../ui/AppButton.vue';
+import Button from 'primevue/button';
 
 const tabs = [
   { key: 'home', to: '/' },
@@ -40,19 +40,26 @@ const tabs = [
     </nav>
 
     <div class="actions">
-      <button
-        type="button"
+      <Button
         class="search"
+        variant="text"
+        severity="secondary"
+        rounded
         :aria-label="$t('layout.header.search')"
       >
-        <img :src="searchUrl" alt="" width="22" height="22" />
-      </button>
+        <template #icon
+          ><img :src="searchUrl" alt="" width="22" height="22"
+        /></template>
+      </Button>
       <RouterLink to="/login" class="login">{{
         $t('common.login')
       }}</RouterLink>
-      <AppButton to="/register" size="sm">{{
-        $t('common.register')
-      }}</AppButton>
+      <Button
+        as="router-link"
+        to="/register"
+        size="small"
+        :label="$t('common.register')"
+      />
     </div>
   </header>
 </template>
@@ -109,10 +116,6 @@ const tabs = [
   align-items: center;
   gap: 32px;
   flex-shrink: 0;
-}
-.search {
-  display: flex;
-  padding: 0;
 }
 .login {
   font-size: 15px;

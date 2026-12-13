@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import SelectButton from 'primevue/selectbutton';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { RouterLink } from 'vue-router';
-import AppButton from '../../../shared/ui/AppButton.vue';
+import Button from 'primevue/button';
 import type { BookingPreview } from '../visitor-home.data';
 
 const props = defineProps<{ preview: BookingPreview }>();
@@ -11,7 +12,9 @@ const { t } = useI18n();
 /** Un terrain de padel se joue à quatre : le prix du terrain = prix par joueur × 4. */
 const PLAYERS_PER_COURT = 4;
 
-const selectedDay = ref(props.preview.selectedDayIndex);
+const selectedDay = ref(
+  props.preview.days[props.preview.selectedDayIndex]?.day,
+);
 const selection = ref({ ...props.preview.defaultSelection });
 
 function isSelected(courtIndex: number, slotIndex: number): boolean {
@@ -65,24 +68,20 @@ const summary = computed(() => {
     </div>
 
     <div class="scroll">
-      <div
+      <SelectButton
+        v-model="selectedDay"
         class="days"
-        role="group"
+        :options="preview.days"
+        option-label="weekday"
+        option-value="day"
+        :allow-empty="false"
         :aria-label="$t('home.visitor.booking.dayAria')"
       >
-        <button
-          v-for="(day, index) in preview.days"
-          :key="day.day"
-          type="button"
-          class="day"
-          :class="{ 'day--selected': index === selectedDay }"
-          :aria-pressed="index === selectedDay"
-          @click="selectedDay = index"
-        >
-          <span class="day__weekday">{{ day.weekday }}</span>
-          <span class="day__number">{{ day.day }}</span>
-        </button>
-      </div>
+        <template #option="{ option }">
+          <span class="day__weekday">{{ option.weekday }}</span>
+          <span class="day__number">{{ option.day }}</span>
+        </template>
+      </SelectButton>
 
       <div class="grid">
         <span></span>
@@ -151,9 +150,11 @@ const summary = computed(() => {
         <p class="summary__title">{{ summary.title }}</p>
         <p class="summary__price">{{ summary.price }}</p>
       </div>
-      <AppButton to="/login">{{
-        $t('home.visitor.booking.bookSlot')
-      }}</AppButton>
+      <Button
+        as="router-link"
+        to="/login"
+        :label="$t('home.visitor.booking.bookSlot')"
+      />
     </div>
   </section>
 </template>
@@ -195,38 +196,59 @@ const summary = computed(() => {
 .scroll {
   overflow-x: auto;
 }
+/* Jours : SelectButton de PrimeVue, restylé en onglets comme la maquette. */
 .days {
   display: flex;
   gap: 6px;
   min-width: 480px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
 }
-.day {
-  display: flex;
+.days :deep(.p-togglebutton) {
   flex: 1;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--color-black);
+  border-radius: 0;
+  background: none;
+  color: var(--color-border-dark);
+}
+.days :deep(.p-togglebutton-content) {
+  display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 0;
+  width: 100%;
   padding: 8px 0 10px;
-  border-bottom: 1px solid var(--color-black);
-  color: var(--color-border-dark);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.days :deep(.p-togglebutton:hover) {
+  background-color: var(--color-beige);
+}
+.days :deep(.p-togglebutton-checked) {
+  border-bottom: 3px solid var(--color-gold);
+  color: var(--color-black);
+}
+.days :deep(.p-togglebutton-checked .p-togglebutton-content) {
+  padding-bottom: 8px;
 }
 .day__weekday {
   font-size: 13px;
   line-height: 15px;
   color: var(--color-gray-light);
 }
+.days :deep(.p-togglebutton-checked) .day__weekday {
+  color: var(--color-black);
+}
 .day__number {
   font-family: var(--font-display);
   font-size: 26px;
   font-weight: 800;
   line-height: 28px;
-}
-.day--selected {
-  border-bottom: 3px solid var(--color-gold);
-  padding-bottom: 8px;
-  color: var(--color-black);
-}
-.day--selected .day__weekday {
-  color: var(--color-black);
 }
 .grid {
   display: grid;
