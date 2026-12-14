@@ -1,0 +1,45 @@
+services:
+  app:
+    build:
+      context: .
+      target: app-prod
+    container_name: allpadel-dev
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://allpadel:allpadel@db:5432/allpadel}
+      RUN_MIGRATIONS: 'true'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - nginx-public
+      - internal
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-allpadel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-allpadel}
+      POSTGRES_DB: ${POSTGRES_DB:-allpadel}
+    volumes:
+      - pgdata-development:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata-development:
+
+networks:
+  nginx-public:
+    external: true
+  internal:
+    internal: true
