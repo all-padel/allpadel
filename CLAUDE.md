@@ -37,6 +37,7 @@ apps/
 libs/
   shared/contracts/    Types des requêtes/réponses REST partagés entre backend et frontend
 tools/                 Scripts du dépôt (ex. résumé de couverture pour la CI)
+deploy/webhook/        Webhook du VPS appelé par le job deploy-production
 Dockerfile             Cibles app-dev et app-prod
 docker-compose.yml     Environnement de dev (app + PostgreSQL)
 .github/workflows/     CI/CD (GitHub Actions) : ci.yml, codeql.yml
@@ -322,4 +323,4 @@ const { t } = useI18n(); // dans le <script>, pour un computed par exemple
 
 ## À décider
 
-- Hébergement de la production, qui détermine la cible de `DEPLOY_WEBHOOK_URL`.
+- ~~Hébergement de la production~~ : décidé, VPS du projet (Docker + Nginx). `DEPLOY_WEBHOOK_URL` vise le webhook `deploy/webhook/` du VPS, qui tire l'image `ghcr.io/all-padel/allpadel:latest` et redémarre l'API. Procédure et retour arrière : `README.md`, « Déploiement en production ».
