@@ -7,7 +7,7 @@
     "trigger-rule": {
       "match": {
         "type": "value",
-        "value": "{{ getenv \"DEPLOY_WEBHOOK_TOKEN\" }}",
+        "value": "{{ getenv `DEPLOY_WEBHOOK_TOKEN` }}",
         "parameter": { "source": "url", "name": "token" }
       }
     }
