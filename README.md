@@ -58,10 +58,13 @@ webhook:
     - /var/run/docker.sock:/var/run/docker.sock
     # même chemin que sur l'hôte, pour que docker compose retrouve le projet et son .env
     - /opt/allpadel/production:/opt/allpadel/production
+    # identifiants ghcr.io : l'image est privée
+    - ${GHCR_DOCKER_CONFIG:-/home/ubuntu/.docker/config.json}:/root/.docker/config.json:ro
   networks:
     - nginx-public
 ```
 
+- L'image `ghcr.io/all-padel/allpadel` est privée : sur le VPS, `docker login ghcr.io -u <user> --password-stdin` avec un jeton GitHub (classic) limité à `read:packages`. Le webhook lit ces identifiants (`/home/ubuntu/.docker/config.json`, ou `GHCR_DOCKER_CONFIG` dans `.env` si le login a été fait avec un autre utilisateur). À refaire quand le jeton expire.
 - L'API utilise l'image publiée (`image: ghcr.io/all-padel/allpadel:${ALLPADEL_TAG:-latest}`), pas un `build`. Le service s'appelle `app` (sinon, définir `APP_SERVICE` sur le webhook).
 - Base PostgreSQL de production distincte de celle de développement. `DATABASE_URL`, `SENTRY_DSN` et `DEPLOY_WEBHOOK_TOKEN` (`openssl rand -hex 32`) sont dans `/opt/allpadel/production/.env` (`chmod 600`), jamais dans le dépôt.
 - Nginx relaie le webhook, sans journaliser l'URL (elle contient le jeton) :
