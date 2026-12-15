@@ -69,7 +69,8 @@ webhook:
 ```nginx
 location = /hooks/deploy {
     access_log off;
-    proxy_pass http://allpadel-prod-webhook:9000;
+    set $webhook allpadel-prod-webhook;  # résolu à la requête : Nginx démarre même sans le webhook
+    proxy_pass http://$webhook:9000;
 }
 ```
 
@@ -84,7 +85,7 @@ Test manuel du webhook : `curl -fsS -X POST "<DEPLOY_WEBHOOK_URL>"`.
 Sur le VPS, dans `/opt/allpadel/production` :
 
 ```bash
-ALLPADEL_TAG=1.3.0 docker compose up -d app   # une version publiée (voir les releases GitHub)
+ALLPADEL_TAG=1.3.0 docker compose -f docker-compose.production.yml up -d app   # une version publiée (voir les releases GitHub)
 ```
 
 Pour la garder lors des prochains redémarrages, mettre `ALLPADEL_TAG=1.3.0` dans `.env`, et le remettre à `latest` une fois le correctif livré (sinon le webhook redéploie la version figée). Les migrations ne sont pas annulées automatiquement : si la version fautive en a ajouté une, l'annuler d'abord (`npx nx run backend:migration-revert` lancé depuis un poste avec `DATABASE_URL` vers la base de prod, ou le SQL `down` de la migration), puis revenir à l'image précédente.

@@ -4,6 +4,7 @@
 set -eu
 cd "${DEPLOY_DIR:-/opt/allpadel/production}"
 service="${APP_SERVICE:-app}"
-docker compose pull "$service"
-docker compose up -d --no-deps "$service"
+compose="docker compose -f ${COMPOSE_FILE_NAME:-docker-compose.production.yml}"
+$compose pull "$service"
+$compose up -d --no-deps "$service"
 docker image prune -f
