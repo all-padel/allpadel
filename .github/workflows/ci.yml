@@ -10,7 +10,7 @@
 # À définir dans GitHub (Settings > Secrets and variables > Actions), tout est optionnel :
 #   Secrets   SONAR_TOKEN          jeton SonarQube Cloud (l'analyse Sonar est sautée sans lui)
 #             VITE_SENTRY_DSN      DSN Sentry du front (injecté au build de l'image)
-#             DEPLOY_WEBHOOK_URL   URL qui déclenche le déploiement de l'image en production
+#             DEPLOY_WEBHOOK_URL   webhook du VPS (deploy/webhook) : https://<domaine>/hooks/deploy?token=...
 #             SENTRY_AUTH_TOKEN    pour déclarer les releases Sentry
 #   Variables PRODUCTION_URL       URL publique de la prod : active le déploiement (main)
 #             SENTRY_ORG, SENTRY_PROJECT   activent la déclaration des releases Sentry
@@ -271,7 +271,7 @@ jobs:
     env:
       TAG: ${{ needs.docker-publish.outputs.tag }}
     steps:
-      # L'hébergeur (Render, Coolify, Portainer…) tire l'image :latest à la réception du webhook.
+      # Le webhook du VPS (deploy/webhook) tire l'image :latest et redémarre l'API.
       - run: curl -fsS -X POST "${{ secrets.DEPLOY_WEBHOOK_URL }}"
       - name: Attendre la nouvelle version sur /allpadel-api/health (5 min max)
         run: |
