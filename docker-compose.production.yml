@@ -41,6 +41,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /opt/allpadel/production:/opt/allpadel/production
+      # identifiants ghcr.io (docker login sur l'hôte), l'image étant privée
+      - ${GHCR_DOCKER_CONFIG:-/home/ubuntu/.docker/config.json}:/root/.docker/config.json:ro
     networks:
       - nginx-public
 
