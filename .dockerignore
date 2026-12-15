@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/out-tsc
+**/test-output
+coverage
+reports
+.nx/cache
+.nx/workspace-data
+.git
+.env
+.env.*
+!.env.example
+*.md
+!CLAUDE.md

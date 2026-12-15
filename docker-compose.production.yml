@@ -1,0 +1,56 @@
+services:
+  app:
+    image: ghcr.io/all-padel/allpadel:${ALLPADEL_TAG:-latest}
+    container_name: allpadel-prod
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+    environment:
+      RUN_MIGRATIONS: 'true'
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - nginx-public
+      - internal
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata-production:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  webhook:
+    build: ./deploy/webhook
+    container_name: allpadel-prod-webhook
+    restart: unless-stopped
+    environment:
+      DEPLOY_WEBHOOK_TOKEN: ${DEPLOY_WEBHOOK_TOKEN:?}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/allpadel/production:/opt/allpadel/production
+      # identifiants ghcr.io (docker login sur l'hôte), l'image étant privée
+      - ${GHCR_DOCKER_CONFIG:-/home/ubuntu/.docker/config.json}:/root/.docker/config.json:ro
+    networks:
+      - nginx-public
+
+volumes:
+  pgdata-production:
+
+networks:
+  nginx-public:
+    external: true
+  internal:
+    internal: true

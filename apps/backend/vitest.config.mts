@@ -1,0 +1,28 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig(() => ({
+  root: import.meta.dirname,
+  cacheDir: '../../node_modules/.vite/apps/backend',
+  test: {
+    name: 'backend',
+    watch: false,
+    globals: true,
+    environment: 'node',
+    include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    passWithNoTests: true,
+    reporters: ['default'],
+    coverage: {
+      provider: 'v8' as const,
+      reportsDirectory: '../../coverage/apps/backend',
+      // lcov pour Sonar
+      reporter: ['text-summary', 'lcov'],
+      include: ['src/**/*.{ts,vue}'],
+      exclude: [
+        'src/**/*.spec.ts',
+        'src/main.ts',
+        'src/instrument.ts',
+        'src/**/*.d.ts',
+      ],
+    },
+  },
+}));

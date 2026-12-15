@@ -1,0 +1,15 @@
+[
+  {
+    "id": "deploy",
+    "execute-command": "/etc/webhook/deploy.sh",
+    "http-methods": ["POST"],
+    "response-message": "Déploiement lancé\n",
+    "trigger-rule": {
+      "match": {
+        "type": "value",
+        "value": "{{ getenv `DEPLOY_WEBHOOK_TOKEN` }}",
+        "parameter": { "source": "url", "name": "token" }
+      }
+    }
+  }
+]
