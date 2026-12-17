@@ -4,6 +4,8 @@ services:
       context: .
       target: app-prod
     container_name: allpadel-dev
+    ports:
+      - '127.0.0.1:3001:3000'
     restart: unless-stopped
     env_file:
       - path: .env
