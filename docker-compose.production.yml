@@ -3,7 +3,7 @@ services:
     image: ghcr.io/all-padel/allpadel:${ALLPADEL_TAG:-latest}
     container_name: allpadel-prod
     ports:
-      - "127.0.0.1:3000:3000"
+      - '127.0.0.1:3000:3000'
     restart: unless-stopped
     env_file:
       - path: .env
@@ -38,7 +38,7 @@ services:
     build: ./deploy/webhook
     container_name: allpadel-prod-webhook
     ports:
-      - "127.0.0.1:9000:9000"
+      - '127.0.0.1:9000:9000'
     restart: unless-stopped
     environment:
       DEPLOY_WEBHOOK_TOKEN: ${DEPLOY_WEBHOOK_TOKEN:?}
